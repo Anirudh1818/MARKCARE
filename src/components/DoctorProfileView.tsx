@@ -40,15 +40,15 @@ export const DoctorProfileView: React.FC = () => {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!user || user.authProvider !== "firebase" || !user.email) {
+    if (!user || user.authProvider !== "firebase" || !user.id) {
       setCloudGrants([]);
       return;
     }
-    const unsub = subscribeActiveGrantsForDoctorCloud(user.email, setCloudGrants);
+    const unsub = subscribeActiveGrantsForDoctorCloud(user.id, setCloudGrants);
     return () => {
       if (unsub) unsub();
     };
-  }, [user?.id, user?.authProvider, user?.email]);
+  }, [user?.id, user?.authProvider]);
 
   if (!user) return null;
 

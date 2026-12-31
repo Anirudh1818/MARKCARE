@@ -69,11 +69,9 @@ import {
   selectPipelineSteps,
 } from "../store/selectors";
 import { getFirebaseEnvConfig, isFirebaseReady } from "../lib/firebase";
-import { mergeRegisteredDoctors, sanitizeReportForCloud } from "../lib/firestoreSync";
-import { workspaceReducer } from "../store/workspaceStore";
-import { formatReportSharingLabel, getReportPanelLabel } from "../pages/MessagesAccessPage";
 import {
   AUTH_ACCOUNTS_KEY,
+  canAccessClinicianPortal,
   createLocalAccount,
   getRegisteredDoctorListings,
   loadSessionUser,
@@ -82,6 +80,15 @@ import {
   updateLocalAccount,
   type StorageLike,
 } from "../lib/authStore";
+import {
+  buildCloudAccessGrantPayload,
+  buildDeterministicGrantId,
+  mergeAndSortCareMessages,
+  mergeRegisteredDoctors,
+  sanitizeReportForCloud,
+} from "../lib/firestoreSync";
+import { workspaceReducer } from "../store/workspaceStore";
+import { formatReportSharingLabel, getReportPanelLabel } from "../pages/MessagesAccessPage";
 import { US_EMERGENCY_AREAS, US_NATIONAL_HELPLINES, type AllergenTag, type NutritionPreferences, type ReviewedReport } from "../types/mark2";
 
 function makeReviewedReportFromSample(sampleId: string, ageYears = 45): ReviewedReport {
@@ -1830,5 +1837,112 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
     expect(validateImportedWorkspaceJson(patientBackup, "patient").reports).toHaveLength(1);
     expect(validateImportedWorkspaceJson(legacyV1, "patient").reports).toHaveLength(1);
     expect(validateImportedWorkspaceJson(doctorBackup, "doctor").reports).toHaveLength(0);
+  });
+
+  it("enforces deterministic grant IDs, exact doctorUid, chronological message merging, and strict Clinician Portal lock", () => {
+    const rpt4846: ReviewedReport = {
+      ...makeReviewedReportFromSample("sample-obesity", 21),
+      id: "rpt-4846",
+      title: "4846",
+      biomarkers: {},
+      extendedLabs: [
+        { key: "esr_mm_hr", label: "ESR", panel: "CBC & Inflammation", value: 23, unit: "mm/hr", status: "High" },
+      ],
+      redFlags: [],
+      triggeredConditions: [],
+    };
+
+    // 1. Deterministic grant ID prevents duplicate docs across devices
+    const grantId = buildDeterministicGrantId("patient-uid-1", "doctor-uid-99");
+    expect(grantId).toBe("patient-uid-1__doctor-uid-99");
+
+    const payload = buildCloudAccessGrantPayload({
+      patientUid: "patient-uid-1",
+      patientName: "Anirudh",
+      patientEmail: "anirudh@example.com",
+      doctorUid: "doctor-uid-99",
+      doctorEmail: "dr.kabir@clinic.org",
+      permission: {
+        id: grantId,
+        clinicianId: "doctor-uid-99",
+        clinicianName: "Dr. Kabir",
+        specialty: "Cardiology",
+        grantedReportIds: ["rpt-4846"],
+        includeActiveNutritionChart: false,
+        grantedAtIso: "2026-12-31T10:00:00.000Z",
+        status: "active",
+      },
+      reports: [rpt4846],
+      activeChart: null,
+    });
+    expect(payload.id).toBe(grantId);
+    expect(payload.doctorUid).toBe("doctor-uid-99");
+    expect(payload.sharedReports).toHaveLength(1);
+    expect(payload.sharedReports[0].panelLabel).toBe("CBC & Inflammation Panel");
+
+    // 2. Two-way message merge & chronological sort
+    const merged = mergeAndSortCareMessages(
+      [
+        {
+          id: "m-2",
+          grantId,
+          clinicianId: "doctor-uid-99",
+          senderRole: "doctor",
+          senderName: "Dr. Kabir",
+          text: "I reviewed your ESR.",
+          createdAt: "2026-12-31T10:05:00.000Z",
+        },
+      ],
+      [
+        {
+          id: "m-1",
+          grantId,
+          clinicianId: "doctor-uid-99",
+          senderRole: "patient",
+          senderName: "Anirudh",
+          text: "hi",
+          createdAt: "2026-12-31T10:01:00.000Z",
+        },
+      ]
+    );
+    expect(merged.map((m) => m.id)).toEqual(["m-1", "m-2"]);
+    expect(merged[0].senderRole).toBe("patient");
+    expect(merged[1].senderRole).toBe("doctor");
+
+    // 3. Strict Clinician Portal access guard
+    expect(canAccessClinicianPortal(null)).toBe(false);
+    expect(
+      canAccessClinicianPortal({
+        id: "p1",
+        fullName: "Pat",
+        email: "pat@example.com",
+        role: "patient",
+        createdAt: "2026-12-31T00:00:00.000Z",
+        authProvider: "firebase",
+        emailVerified: true,
+      })
+    ).toBe(false);
+    expect(
+      canAccessClinicianPortal({
+        id: "d1",
+        fullName: "Dr Unverified",
+        email: "doc@example.com",
+        role: "doctor",
+        createdAt: "2026-12-31T00:00:00.000Z",
+        authProvider: "firebase",
+        emailVerified: false,
+      })
+    ).toBe(false);
+    expect(
+      canAccessClinicianPortal({
+        id: "d2",
+        fullName: "Dr Verified",
+        email: "doc2@example.com",
+        role: "doctor",
+        createdAt: "2026-12-31T00:00:00.000Z",
+        authProvider: "firebase",
+        emailVerified: true,
+      })
+    ).toBe(true);
   });
 });

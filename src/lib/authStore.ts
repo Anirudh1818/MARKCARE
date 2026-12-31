@@ -503,6 +503,16 @@ export function getUserInitials(name: string): string {
 }
 
 /**
+ * Strict access guard for the Clinician Portal.
+ * Returns true ONLY for a verified doctor account (never guests, patients, or unverified Firebase doctors).
+ */
+export function canAccessClinicianPortal(user: AuthUser | null): boolean {
+  if (!user || user.role !== "doctor") return false;
+  if (user.authProvider === "firebase" && user.emailVerified === false) return false;
+  return true;
+}
+
+/**
  * Converts all locally registered Doctor accounts into public ClinicianListing cards
  * (never exposes password hash or salt) so patients can immediately find newly created doctors.
  */

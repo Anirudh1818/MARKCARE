@@ -219,17 +219,7 @@ export const Shell: React.FC<Props> = ({
             >
               <span>← Back to Doctor Portal</span>
             </button>
-          ) : (
-            <button
-              type="button"
-              className="clinician-portal-btn"
-              aria-current={route === "clinician" ? "page" : undefined}
-              onClick={() => handleNav("clinician")}
-            >
-              <span>Clinician portal</span>
-              <span aria-hidden="true">↗</span>
-            </button>
-          )}
+          ) : null}
         </div>
       </aside>
 
@@ -297,7 +287,7 @@ export const Shell: React.FC<Props> = ({
                     >
                       My profile
                     </button>
-                    {user.role === "doctor" && (
+                    {user.role === "doctor" && user.emailVerified !== false && (
                       <button
                         type="button"
                         role="menuitem"

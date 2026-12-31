@@ -1,13 +1,15 @@
 import {
+  addDoc,
   collection,
   doc,
   getDoc,
   getDocs,
   onSnapshot,
-  orderBy,
-  query,
+  serverTimestamp,
   setDoc,
+  updateDoc,
   where,
+  query,
   type Unsubscribe,
 } from "firebase/firestore";
 import { getAccurateReportFocusLabel } from "../store/selectors";
@@ -66,17 +68,88 @@ export interface CloudWorkspacePayload {
 }
 
 export interface CloudAccessGrant {
+  id: string;
   grantId: string;
   patientUid: string;
   patientName: string;
+  patientEmail?: string;
+  doctorUid: string;
+  doctorEmail: string;
   clinicianId: string;
   clinicianName: string;
+  clinicianSpecialty: string;
   specialty: string;
-  doctorEmail?: string;
   status: "active" | "revoked";
+  sharedReports: CloudReportSummary[];
   sharedReportSummaries: CloudReportSummary[];
+  sharedNutritionChart: CloudNutritionSummary | null;
   sharedNutritionSummary: CloudNutritionSummary | null;
+  createdAt: string;
   updatedAt: string;
+}
+
+export interface CloudOpResult {
+  ok: boolean;
+  error?: string;
+}
+
+/**
+ * Deterministic cross-account grant document ID so duplicates can never occur
+ * and both Patient & Doctor subscribe to the exact same Firestore document.
+ */
+export function buildDeterministicGrantId(patientUid: string, doctorUid: string): string {
+  return `${patientUid.trim()}__${doctorUid.trim()}`;
+}
+
+/** Extracts a numeric timestamp for deterministic client-side message sorting. */
+export function getMessageSortMs(msg: {
+  clientCreatedAt?: string;
+  createdAt?: unknown;
+}): number {
+  if (typeof msg.clientCreatedAt === "string") {
+    const t = Date.parse(msg.clientCreatedAt);
+    if (!Number.isNaN(t)) return t;
+  }
+  if (typeof msg.createdAt === "string") {
+    const t = Date.parse(msg.createdAt);
+    if (!Number.isNaN(t)) return t;
+  }
+  if (
+    msg.createdAt &&
+    typeof msg.createdAt === "object" &&
+    "toMillis" in msg.createdAt &&
+    typeof (msg.createdAt as { toMillis: () => number }).toMillis === "function"
+  ) {
+    return (msg.createdAt as { toMillis: () => number }).toMillis();
+  }
+  return Date.now();
+}
+
+export function sortCareMessagesChronologically(messages: CareMessage[]): CareMessage[] {
+  return [...messages].sort((a, b) => getMessageSortMs(a) - getMessageSortMs(b));
+}
+
+export function mergeAndSortCareMessages(
+  localMsgs: CareMessage[],
+  cloudMsgs: CareMessage[]
+): CareMessage[] {
+  const byId = new Map<string, CareMessage>();
+  for (const m of localMsgs) byId.set(m.id, m);
+  for (const m of cloudMsgs) byId.set(m.id, m);
+  return sortCareMessagesChronologically([...byId.values()]);
+}
+
+function readableError(err: unknown, fallback: string): string {
+  if (err && typeof err === "object" && "code" in err) {
+    const code = String((err as { code: unknown }).code);
+    if (code.includes("permission-denied")) {
+      return "Permission denied by Firestore rules. Confirm access is active and your email is verified.";
+    }
+    if (code.includes("unavailable")) {
+      return "Network unavailable — check your connection and try again.";
+    }
+  }
+  return err instanceof Error ? err.message : fallback;
 }
 
 /**
@@ -127,6 +200,52 @@ function stripUndefined<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj)) as T;
 }
 
+export function buildCloudAccessGrantPayload(params: {
+  patientUid: string;
+  patientName: string;
+  patientEmail?: string;
+  doctorUid: string;
+  doctorEmail?: string;
+  permission: AccessPermission;
+  reports: ReviewedReport[];
+  activeChart: NutritionChart | null;
+  existingCreatedAt?: string;
+}): CloudAccessGrant {
+  const now = new Date().toISOString();
+  const grantId = buildDeterministicGrantId(params.patientUid, params.doctorUid);
+  const sharedReports =
+    params.permission.status === "active"
+      ? params.reports
+          .filter((r) => params.permission.grantedReportIds.includes(r.id))
+          .map(sanitizeReportForCloud)
+      : [];
+  const sharedChart =
+    params.permission.status === "active" && params.permission.includeActiveNutritionChart
+      ? sanitizeNutritionForCloud(params.activeChart)
+      : null;
+
+  return {
+    id: grantId,
+    grantId,
+    patientUid: params.patientUid,
+    patientName: params.patientName || "Patient",
+    ...(params.patientEmail ? { patientEmail: params.patientEmail.trim().toLowerCase() } : {}),
+    doctorUid: params.doctorUid,
+    doctorEmail: (params.doctorEmail || "").trim().toLowerCase(),
+    clinicianId: params.permission.clinicianId,
+    clinicianName: params.permission.clinicianName,
+    clinicianSpecialty: params.permission.specialty,
+    specialty: params.permission.specialty,
+    status: params.permission.status,
+    sharedReports,
+    sharedReportSummaries: sharedReports,
+    sharedNutritionChart: sharedChart,
+    sharedNutritionSummary: sharedChart,
+    createdAt: params.existingCreatedAt || now,
+    updatedAt: now,
+  };
+}
+
 export async function syncWorkspaceToCloud(uid: string, state: WorkspaceState): Promise<void> {
   const db = getFirebaseDb();
   if (!db || !uid) return;
@@ -142,7 +261,7 @@ export async function syncWorkspaceToCloud(uid: string, state: WorkspaceState): 
       merge: true,
     });
   } catch {
-    // Non-blocking: local IndexedDB/localStorage remains source of truth
+    // Non-blocking: local namespaced IndexedDB/localStorage remains intact
   }
 }
 
@@ -161,84 +280,217 @@ export async function fetchWorkspaceFromCloud(uid: string): Promise<CloudWorkspa
 export async function upsertAccessGrantCloud(params: {
   patientUid: string;
   patientName: string;
+  patientEmail?: string;
+  doctorUid: string;
+  doctorEmail?: string;
   permission: AccessPermission;
   reports: ReviewedReport[];
   activeChart: NutritionChart | null;
-  doctorEmail?: string;
-}): Promise<void> {
+  existingCreatedAt?: string;
+}): Promise<CloudOpResult & { grantId?: string }> {
   const db = getFirebaseDb();
-  if (!db || !params.patientUid) return;
+  if (!db) return { ok: false, error: "Firebase is not configured." };
+  if (!params.patientUid || !params.doctorUid) {
+    return { ok: false, error: "Cannot create cloud grant: missing patient or registered doctor UID." };
+  }
   try {
-    const sharedReports = params.reports
-      .filter((r) => params.permission.grantedReportIds.includes(r.id))
-      .map(sanitizeReportForCloud);
-    const grantDoc: CloudAccessGrant = {
-      grantId: params.permission.id,
-      patientUid: params.patientUid,
-      patientName: params.patientName || "Patient",
-      clinicianId: params.permission.clinicianId,
-      clinicianName: params.permission.clinicianName,
-      specialty: params.permission.specialty,
-      ...(params.doctorEmail ? { doctorEmail: params.doctorEmail.trim().toLowerCase() } : {}),
-      status: params.permission.status,
-      sharedReportSummaries: params.permission.status === "active" ? sharedReports : [],
-      sharedNutritionSummary:
-        params.permission.status === "active" && params.permission.includeActiveNutritionChart
-          ? sanitizeNutritionForCloud(params.activeChart)
-          : null,
-      updatedAt: new Date().toISOString(),
-    };
+    const grantPayload = buildCloudAccessGrantPayload(params);
     await setDoc(
-      doc(db, "accessGrants", params.permission.id),
-      stripUndefined(grantDoc),
+      doc(db, "accessGrants", grantPayload.id),
+      stripUndefined(grantPayload),
       { merge: true }
     );
-  } catch {
-    // Fail softly; local permission state stays intact
+    return { ok: true, grantId: grantPayload.id };
+  } catch (err) {
+    return { ok: false, error: readableError(err, "Could not save access grant to Firestore.") };
+  }
+}
+
+export async function revokeAccessGrantCloud(grantId: string): Promise<CloudOpResult> {
+  const db = getFirebaseDb();
+  if (!db) return { ok: false, error: "Firebase is not configured." };
+  if (!grantId) return { ok: false, error: "Missing grant ID." };
+  try {
+    await updateDoc(doc(db, "accessGrants", grantId), {
+      status: "revoked",
+      sharedReports: [],
+      sharedReportSummaries: [],
+      sharedNutritionChart: null,
+      sharedNutritionSummary: null,
+      updatedAt: new Date().toISOString(),
+    });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: readableError(err, "Could not revoke access grant in Firestore.") };
   }
 }
 
 export async function sendCareMessageCloud(params: {
   grantId: string;
+  clinicianId: string;
   senderUid: string;
-  message: CareMessage;
-}): Promise<void> {
+  senderRole: "patient" | "doctor";
+  senderName: string;
+  text: string;
+}): Promise<CloudOpResult & { messageId?: string }> {
   const db = getFirebaseDb();
-  if (!db || !params.grantId || !params.senderUid) return;
+  if (!db) return { ok: false, error: "Firebase is not configured." };
+  const cleaned = params.text.trim();
+  if (!params.grantId || !params.senderUid || !cleaned) {
+    return { ok: false, error: "Message text cannot be empty." };
+  }
+  const clientCreatedAt = new Date().toISOString();
   try {
-    await setDoc(
-      doc(db, "accessGrants", params.grantId, "messages", params.message.id),
-      stripUndefined({
-        grantId: params.grantId,
-        clinicianId: params.message.clinicianId,
-        senderUid: params.senderUid,
-        senderRole: params.message.senderRole,
-        senderName: params.message.senderName,
-        text: params.message.text.slice(0, 2000),
-        createdAt: params.message.createdAt,
-      })
-    );
-  } catch {
-    // Non-blocking fallback
+    const ref = await addDoc(collection(db, "accessGrants", params.grantId, "messages"), {
+      grantId: params.grantId,
+      clinicianId: params.clinicianId,
+      senderUid: params.senderUid,
+      senderRole: params.senderRole,
+      senderName: params.senderName.trim() || (params.senderRole === "doctor" ? "Clinician" : "Patient"),
+      text: cleaned.slice(0, 4000),
+      createdAt: serverTimestamp(),
+      clientCreatedAt,
+    });
+    // Touch parent grant updatedAt so lists re-sort cleanly (non-fatal if doctor doesn't need it)
+    try {
+      await updateDoc(doc(db, "accessGrants", params.grantId), {
+        updatedAt: clientCreatedAt,
+      });
+    } catch {
+      // Ignore parent timestamp touch failure if restricted
+    }
+    return { ok: true, messageId: ref.id };
+  } catch (err) {
+    return { ok: false, error: readableError(err, "Failed to deliver message to Firestore.") };
   }
 }
 
-export function subscribeCareMessagesCloud(
-  grantId: string,
-  onMessages: (messages: CareMessage[]) => void
+function normalizeCloudGrantDoc(docId: string, raw: Record<string, unknown>): CloudAccessGrant {
+  const d = raw as Partial<CloudAccessGrant>;
+  const reports = Array.isArray(d.sharedReports)
+    ? d.sharedReports
+    : Array.isArray(d.sharedReportSummaries)
+    ? d.sharedReportSummaries
+    : [];
+  const chart = d.sharedNutritionChart ?? d.sharedNutritionSummary ?? null;
+  return {
+    id: d.id || docId,
+    grantId: d.grantId || docId,
+    patientUid: d.patientUid || "",
+    patientName: d.patientName || "Patient",
+    patientEmail: d.patientEmail,
+    doctorUid: d.doctorUid || "",
+    doctorEmail: (d.doctorEmail || "").trim().toLowerCase(),
+    clinicianId: d.clinicianId || d.doctorUid || "",
+    clinicianName: d.clinicianName || "Clinician",
+    clinicianSpecialty: d.clinicianSpecialty || d.specialty || "Internal Medicine",
+    specialty: d.specialty || d.clinicianSpecialty || "Internal Medicine",
+    status: d.status === "revoked" ? "revoked" : "active",
+    sharedReports: reports,
+    sharedReportSummaries: reports,
+    sharedNutritionChart: chart,
+    sharedNutritionSummary: chart,
+    createdAt: d.createdAt || d.updatedAt || new Date().toISOString(),
+    updatedAt: d.updatedAt || d.createdAt || new Date().toISOString(),
+  };
+}
+
+/**
+ * Patient real-time listener (NO composite index required — sorts client-side by updatedAt desc).
+ */
+export function subscribePatientGrantsCloud(
+  patientUid: string,
+  onGrants: (grants: CloudAccessGrant[]) => void,
+  onError?: (error: string) => void
 ): Unsubscribe | null {
   const db = getFirebaseDb();
-  if (!db || !grantId) return null;
+  if (!db || !patientUid) return null;
   try {
     const q = query(
-      collection(db, "accessGrants", grantId, "messages"),
-      orderBy("createdAt", "asc")
+      collection(db, "accessGrants"),
+      where("patientUid", "==", patientUid)
     );
     return onSnapshot(
       q,
       (snap) => {
+        const list = snap.docs
+          .map((d) => normalizeCloudGrantDoc(d.id, d.data() as Record<string, unknown>))
+          .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
+        onGrants(list);
+      },
+      (err) => {
+        onError?.(readableError(err, "Unable to listen for patient access grants."));
+      }
+    );
+  } catch (err) {
+    onError?.(readableError(err, "Unable to subscribe to access grants."));
+    return null;
+  }
+}
+
+/**
+ * Doctor real-time listener keyed strictly by exact Firebase doctorUid
+ * (filters status === "active" and sorts client-side — ZERO composite index required).
+ */
+export function subscribeActiveGrantsForDoctorCloud(
+  doctorUid: string,
+  onGrants: (grants: CloudAccessGrant[]) => void,
+  onError?: (error: string) => void
+): Unsubscribe | null {
+  const db = getFirebaseDb();
+  const uid = doctorUid.trim();
+  if (!db || !uid) return null;
+  try {
+    const q = query(
+      collection(db, "accessGrants"),
+      where("doctorUid", "==", uid)
+    );
+    return onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => normalizeCloudGrantDoc(d.id, d.data() as Record<string, unknown>))
+          .filter((g) => g.status === "active")
+          .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
+        onGrants(list);
+      },
+      (err) => {
+        onError?.(readableError(err, "Unable to load shared patient grants."));
+      }
+    );
+  } catch (err) {
+    onError?.(readableError(err, "Unable to subscribe to doctor grants."));
+    return null;
+  }
+}
+
+/**
+ * Real-time listener for messages inside an active grant subcollection
+ * (NO Firestore orderBy — sorted client-side by clientCreatedAt/serverTimestamp).
+ */
+export function subscribeCareMessagesCloud(
+  grantId: string,
+  onMessages: (messages: CareMessage[]) => void,
+  onError?: (error: string) => void
+): Unsubscribe | null {
+  const db = getFirebaseDb();
+  if (!db || !grantId) return null;
+  try {
+    const q = collection(db, "accessGrants", grantId, "messages");
+    return onSnapshot(
+      q,
+      (snap) => {
         const list: CareMessage[] = snap.docs.map((d) => {
-          const data = d.data() as Partial<CareMessage>;
+          const data = d.data() as {
+            grantId?: string;
+            clinicianId?: string;
+            senderRole?: string;
+            senderName?: string;
+            text?: string;
+            clientCreatedAt?: string;
+            createdAt?: unknown;
+          };
+          const ms = getMessageSortMs(data);
           return {
             id: d.id,
             grantId: data.grantId || grantId,
@@ -246,49 +498,24 @@ export function subscribeCareMessagesCloud(
             senderRole: data.senderRole === "doctor" ? "doctor" : "patient",
             senderName: data.senderName || "Participant",
             text: data.text || "",
-            createdAt: data.createdAt || new Date().toISOString(),
+            createdAt: new Date(ms).toISOString(),
           };
         });
-        onMessages(list);
+        onMessages(sortCareMessagesChronologically(list));
       },
-      () => {
-        // Ignore snapshot permission error gracefully when grant is revoked or rules block read
+      (err) => {
+        onError?.(readableError(err, "Unable to sync real-time care messages."));
       }
     );
-  } catch {
-    return null;
-  }
-}
-
-export function subscribeActiveGrantsForDoctorCloud(
-  doctorEmail: string,
-  onGrants: (grants: CloudAccessGrant[]) => void
-): Unsubscribe | null {
-  const db = getFirebaseDb();
-  const email = doctorEmail.trim().toLowerCase();
-  if (!db || !email) return null;
-  try {
-    const q = query(
-      collection(db, "accessGrants"),
-      where("doctorEmail", "==", email),
-      where("status", "==", "active")
-    );
-    return onSnapshot(
-      q,
-      (snap) => {
-        onGrants(snap.docs.map((d) => d.data() as CloudAccessGrant));
-      },
-      () => {
-        // Graceful no-op when unconfigured or no matching grants
-      }
-    );
-  } catch {
+  } catch (err) {
+    onError?.(readableError(err, "Unable to subscribe to care messages."));
     return null;
   }
 }
 
 export interface PublicDoctorDirectoryEntry {
   id: string;
+  doctorUid?: string;
   fullName: string;
   specialty: string;
   clinicName?: string;
@@ -302,12 +529,12 @@ export interface PublicDoctorDirectoryEntry {
 }
 
 /**
- * Publishes a registered doctor's public directory card to Firestore `doctors/{uid}`
+ * Publishes a verified doctor's public directory card to Firestore `doctors/{uid}`
  * so patients can find them in "Find a doctor" across devices.
  */
-export async function upsertDoctorDirectoryCloud(entry: PublicDoctorDirectoryEntry): Promise<void> {
+export async function upsertDoctorDirectoryCloud(entry: PublicDoctorDirectoryEntry): Promise<CloudOpResult> {
   const db = getFirebaseDb();
-  if (!db || !entry.id) return;
+  if (!db || !entry.id) return { ok: false, error: "Firebase not configured." };
   try {
     await setDoc(
       doc(db, "doctors", entry.id),
@@ -330,23 +557,26 @@ export async function upsertDoctorDirectoryCloud(entry: PublicDoctorDirectoryEnt
       }),
       { merge: true }
     );
-  } catch {
-    // Non-blocking fallback
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: readableError(err, "Could not publish doctor listing.") };
   }
 }
 
 export function publicDoctorToListing(entry: PublicDoctorDirectoryEntry): ClinicianListing {
   const license = entry.licenseNumber?.trim();
+  const realUid = (entry.doctorUid || entry.id).trim();
   const bioParts = [
     entry.clinicName?.trim()
       ? `Registered MarkCare clinician at ${entry.clinicName.trim()}.`
       : "Registered MarkCare clinician.",
     license ? `License / NPI: ${license}.` : "",
-    "Available for permission-gated report review & messaging.",
+    "Available for permission-gated report review & real-time messaging.",
   ].filter(Boolean);
 
   return {
-    id: entry.id,
+    id: realUid,
+    doctorUid: realUid,
     name: entry.fullName,
     credential: license ? `Lic/NPI ${license}` : "MD",
     specialty: entry.specialty || "Internal Medicine",
@@ -365,7 +595,7 @@ export function publicDoctorToListing(entry: PublicDoctorDirectoryEntry): Clinic
     bio: bioParts.join(" "),
     isPrototypeListing: false,
     isRegisteredDoctor: true,
-    doctorEmail: entry.doctorEmail,
+    doctorEmail: entry.doctorEmail?.trim().toLowerCase() || undefined,
   };
 }
 
@@ -375,7 +605,7 @@ export async function fetchRegisteredDoctorsCloud(): Promise<ClinicianListing[]>
   try {
     const snap = await getDocs(collection(db, "doctors"));
     return snap.docs
-      .map((d) => d.data() as PublicDoctorDirectoryEntry)
+      .map((d) => ({ ...(d.data() as PublicDoctorDirectoryEntry), id: d.id, doctorUid: d.id }))
       .filter((d) => d && d.id && d.fullName)
       .map(publicDoctorToListing);
   } catch {
@@ -393,7 +623,7 @@ export function subscribeRegisteredDoctorsCloud(
       collection(db, "doctors"),
       (snap) => {
         const list = snap.docs
-          .map((d) => d.data() as PublicDoctorDirectoryEntry)
+          .map((d) => ({ ...(d.data() as PublicDoctorDirectoryEntry), id: d.id, doctorUid: d.id }))
           .filter((d) => d && d.id && d.fullName)
           .map(publicDoctorToListing);
         onDoctors(list);
@@ -411,10 +641,11 @@ export function mergeRegisteredDoctors(
   localDoctors: ClinicianListing[],
   cloudDoctors: ClinicianListing[]
 ): ClinicianListing[] {
+  // Prefer cloud doctors first so real Firebase Auth UID (`doctorUid`) wins over any stale local cache ID
   const seen = new Set<string>();
   const out: ClinicianListing[] = [];
-  for (const docItem of [...localDoctors, ...cloudDoctors]) {
-    const key = (docItem.doctorEmail || docItem.id).trim().toLowerCase();
+  for (const docItem of [...cloudDoctors, ...localDoctors]) {
+    const key = (docItem.doctorEmail || docItem.doctorUid || docItem.id).trim().toLowerCase();
     if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push(docItem);
