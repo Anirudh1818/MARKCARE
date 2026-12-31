@@ -171,7 +171,14 @@ export const ClinicianPortalPage: React.FC<{ navigate: (route: WorkspaceRoute) =
         <div className="guest-account-bar" style={{ borderColor: "var(--emerald-border)", background: "var(--emerald-soft)" }}>
           <div>
             <strong>✓ Listed in Find a Doctor:</strong> Patients can search <strong>{user.fullName}</strong> ({user.specialty || "Internal Medicine"}
+            {user.licenseNumber ? ` · Lic/NPI: ${user.licenseNumber}` : ""}
+            {user.city || user.state ? ` · ${[user.city, user.state, user.zip].filter(Boolean).join(", ")}` : ""}
             {user.clinicName ? ` · ${user.clinicName}` : ""}) and grant you report access directly.
+            {(!user.licenseNumber || !user.city) && (
+              <div className="small muted" style={{ marginTop: 4 }}>
+                Tip: Open <strong>Doctor Profile</strong> to add your Medical License / NPI &amp; City/State/ZIP so patients can find you by location.
+              </div>
+            )}
           </div>
           <span className="badge badge-emerald">Active Doctor Account</span>
         </div>

@@ -1754,6 +1754,11 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
         role: "doctor",
         specialty: "Cardiology",
         clinicName: "HeartFirst Clinic",
+        licenseNumber: "NPI-1234567890",
+        city: "Austin",
+        state: "TX",
+        zip: "78701",
+        consultationMode: "Both",
       },
       memStorage
     );
@@ -1765,8 +1770,18 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
     expect(localDoctors[0].specialty).toBe("Cardiology");
     expect(localDoctors[0].isRegisteredDoctor).toBe(true);
     expect(localDoctors[0].doctorEmail).toBe("kabir@markcare.org");
+    expect(localDoctors[0].npi).toBe("NPI-1234567890");
+    expect(localDoctors[0].city).toBe("Austin");
+    expect(localDoctors[0].state).toBe("TX");
+    expect(localDoctors[0].zip).toBe("78701");
     expect(JSON.stringify(localDoctors)).not.toContain("strongPassword123");
     expect(JSON.stringify(localDoctors)).not.toContain("passwordHash");
+
+    // Verify patient Find a doctor search matches by name, city/state, AND ZIP
+    expect(searchCliniciansWithFallback(localDoctors, { search: "Kabir" }).listings).toHaveLength(1);
+    expect(searchCliniciansWithFallback(localDoctors, { location: "Austin, TX", stateCode: "TX" }).listings).toHaveLength(1);
+    expect(searchCliniciansWithFallback(localDoctors, { location: "78701" }).listings).toHaveLength(1);
+    expect(searchCliniciansWithFallback(localDoctors, { search: "1234567890" }).listings).toHaveLength(1);
 
     // Deduplicates local + cloud copies by email/id
     const merged = mergeRegisteredDoctors(localDoctors, [

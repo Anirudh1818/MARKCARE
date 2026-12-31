@@ -292,6 +292,10 @@ export interface PublicDoctorDirectoryEntry {
   fullName: string;
   specialty: string;
   clinicName?: string;
+  licenseNumber?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
   doctorEmail?: string;
   consultationMode: "Telehealth" | "In-person" | "Both";
   createdAt: string;
@@ -312,6 +316,12 @@ export async function upsertDoctorDirectoryCloud(entry: PublicDoctorDirectoryEnt
         fullName: entry.fullName.trim().slice(0, 120),
         specialty: (entry.specialty || "Internal Medicine").trim().slice(0, 120),
         ...(entry.clinicName?.trim() ? { clinicName: entry.clinicName.trim().slice(0, 160) } : {}),
+        ...(entry.licenseNumber?.trim()
+          ? { licenseNumber: entry.licenseNumber.trim().slice(0, 60) }
+          : {}),
+        ...(entry.city?.trim() ? { city: entry.city.trim().slice(0, 80) } : {}),
+        ...(entry.state?.trim() ? { state: entry.state.trim().toUpperCase().slice(0, 10) } : {}),
+        ...(entry.zip?.trim() ? { zip: entry.zip.trim().slice(0, 12) } : {}),
         ...(entry.doctorEmail?.trim()
           ? { doctorEmail: entry.doctorEmail.trim().toLowerCase().slice(0, 254) }
           : {}),
@@ -326,10 +336,19 @@ export async function upsertDoctorDirectoryCloud(entry: PublicDoctorDirectoryEnt
 }
 
 export function publicDoctorToListing(entry: PublicDoctorDirectoryEntry): ClinicianListing {
+  const license = entry.licenseNumber?.trim();
+  const bioParts = [
+    entry.clinicName?.trim()
+      ? `Registered MarkCare clinician at ${entry.clinicName.trim()}.`
+      : "Registered MarkCare clinician.",
+    license ? `License / NPI: ${license}.` : "",
+    "Available for permission-gated report review & messaging.",
+  ].filter(Boolean);
+
   return {
     id: entry.id,
     name: entry.fullName,
-    credential: "MD",
+    credential: license ? `Lic/NPI ${license}` : "MD",
     specialty: entry.specialty || "Internal Medicine",
     careFocuses: [
       "Obesity & weight care",
@@ -337,12 +356,13 @@ export function publicDoctorToListing(entry: PublicDoctorDirectoryEntry): Clinic
       "Blood sugar & metabolic health",
     ],
     consultationMode: entry.consultationMode || "Both",
-    city: entry.clinicName || "MarkCare Network",
-    state: "",
+    address: entry.clinicName?.trim() || undefined,
+    city: entry.city?.trim() || entry.clinicName?.trim() || "MarkCare Network",
+    state: entry.state?.trim().toUpperCase() || "",
+    zip: entry.zip?.trim() || undefined,
+    npi: license || undefined,
     region: "United States",
-    bio: entry.clinicName
-      ? `Registered MarkCare clinician at ${entry.clinicName}. Available for permission-gated report review & messaging.`
-      : "Registered MarkCare clinician. Available for permission-gated report review & messaging.",
+    bio: bioParts.join(" "),
     isPrototypeListing: false,
     isRegisteredDoctor: true,
     doctorEmail: entry.doctorEmail,
@@ -360,6 +380,30 @@ export async function fetchRegisteredDoctorsCloud(): Promise<ClinicianListing[]>
       .map(publicDoctorToListing);
   } catch {
     return [];
+  }
+}
+
+export function subscribeRegisteredDoctorsCloud(
+  onDoctors: (doctors: ClinicianListing[]) => void
+): Unsubscribe | null {
+  const db = getFirebaseDb();
+  if (!db) return null;
+  try {
+    return onSnapshot(
+      collection(db, "doctors"),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as PublicDoctorDirectoryEntry)
+          .filter((d) => d && d.id && d.fullName)
+          .map(publicDoctorToListing);
+        onDoctors(list);
+      },
+      () => {
+        // Ignore gracefully when rules haven't published yet
+      }
+    );
+  } catch {
+    return null;
   }
 }
 

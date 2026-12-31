@@ -15,9 +15,14 @@ rules_version = '2';
 //                 NOTE: Self-declared role == "doctor" does NOT grant access to any
 //                 patient data on its own; doctors can only access active accessGrants
 //                 explicitly matching their doctorUid or verified auth email.
-//   - specialty:  string (optional, 0..120 chars) - Clinician specialty
-//   - clinicName: string (optional, 0..160 chars) - Clinician clinic/practice name
-//   - createdAt:  string (required, ISO 8601 date string, 10..40 chars, immutable)
+//   - specialty:        string (optional, 0..120 chars) - Clinician specialty
+//   - clinicName:       string (optional, 0..160 chars) - Clinician clinic/practice name
+//   - licenseNumber:    string (optional, 0..60 chars) - Medical License or NPI number
+//   - city:             string (optional, 0..80 chars) - City
+//   - state:            string (optional, 0..10 chars) - State/region code (e.g., "TX", "CA", "DC")
+//   - zip:              string (optional, 0..12 chars) - Postal/ZIP code (e.g., "78701")
+//   - consultationMode: string (optional, "Telehealth" | "In-person" | "Both")
+//   - createdAt:        string (required, ISO 8601 date string, 10..40 chars, immutable)
 //
 // Subcollection: users/{uid}/workspace/{docId}
 // Document ID: Workspace document key (e.g., "state", 1..128 chars)
@@ -63,6 +68,10 @@ rules_version = '2';
 //   - specialty:        string (required, 2..120 chars)
 //   - clinicName:       string (optional, 0..160 chars)
 //   - doctorEmail:      string (optional, valid email, 5..254 chars)
+//   - licenseNumber:    string (optional, 0..60 chars) - Medical License or NPI number
+//   - city:             string (optional, 0..80 chars) - City
+//   - state:            string (optional, 0..10 chars) - State/region code (e.g., "TX", "CA", "DC")
+//   - zip:              string (optional, 0..12 chars) - Postal/ZIP code (e.g., "78701")
 //   - consultationMode: string (required, "Telehealth" | "In-person" | "Both")
 //   - createdAt:        string (required, ISO 8601 date string, 10..40 chars, immutable)
 //
@@ -201,6 +210,11 @@ service cloud.firestore {
                'role',
                'specialty',
                'clinicName',
+               'licenseNumber',
+               'city',
+               'state',
+               'zip',
+               'consultationMode',
                'createdAt'
              ]) &&
              hasRequiredFields(data, ['fullName', 'email', 'role', 'createdAt']) &&
@@ -209,6 +223,12 @@ service cloud.firestore {
              data.role in ['patient', 'doctor'] &&
              isValidOptionalStringField(data, 'specialty', 0, 120) &&
              isValidOptionalStringField(data, 'clinicName', 0, 160) &&
+             isValidOptionalStringField(data, 'licenseNumber', 0, 60) &&
+             isValidOptionalStringField(data, 'city', 0, 80) &&
+             isValidOptionalStringField(data, 'state', 0, 10) &&
+             isValidOptionalStringField(data, 'zip', 0, 12) &&
+             (!('consultationMode' in data) ||
+              data.consultationMode in ['Telehealth', 'In-person', 'Both']) &&
              isValidIsoDateString(data.createdAt);
     }
 
@@ -333,6 +353,10 @@ service cloud.firestore {
                'specialty',
                'clinicName',
                'doctorEmail',
+               'licenseNumber',
+               'city',
+               'state',
+               'zip',
                'consultationMode',
                'createdAt'
              ]) &&
@@ -349,6 +373,10 @@ service cloud.firestore {
              isValidString(data.specialty, 2, 120) &&
              isValidOptionalStringField(data, 'clinicName', 0, 160) &&
              (!('doctorEmail' in data) || isValidEmail(data.doctorEmail)) &&
+             isValidOptionalStringField(data, 'licenseNumber', 0, 60) &&
+             isValidOptionalStringField(data, 'city', 0, 80) &&
+             isValidOptionalStringField(data, 'state', 0, 10) &&
+             isValidOptionalStringField(data, 'zip', 0, 12) &&
              data.consultationMode in ['Telehealth', 'In-person', 'Both'] &&
              isValidIsoDateString(data.createdAt);
     }

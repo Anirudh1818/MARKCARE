@@ -16,11 +16,16 @@ import {
   isFirebaseReady,
   type FirebaseEnvConfig,
 } from "./firebase";
-import { publicDoctorToListing, upsertDoctorDirectoryCloud } from "./firestoreSync";
+import {
+  publicDoctorToListing,
+  upsertDoctorDirectoryCloud,
+  type PublicDoctorDirectoryEntry,
+} from "./firestoreSync";
 import type { ClinicianListing } from "../types/mark2";
 
 export type AuthRole = "patient" | "doctor";
 export type AuthProviderKind = "local" | "firebase";
+export type DoctorConsultMode = "Telehealth" | "In-person" | "Both";
 
 export interface AuthUser {
   id: string;
@@ -29,6 +34,11 @@ export interface AuthUser {
   role: AuthRole;
   specialty?: string;
   clinicName?: string;
+  licenseNumber?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+  consultationMode?: DoctorConsultMode;
   createdAt: string;
   authProvider: AuthProviderKind;
 }
@@ -46,6 +56,7 @@ export interface StorageLike {
 
 export const AUTH_ACCOUNTS_KEY = "mark2_auth_accounts_v1";
 export const AUTH_SESSION_KEY = "mark2_auth_session_v1";
+export const REGISTERED_DOCTORS_CACHE_KEY = "mark2_registered_doctors_v1";
 
 export const MARK2_AUTH_SPECIALTIES = [
   "Internal Medicine",
@@ -101,6 +112,9 @@ function friendlyFirebaseAuthError(err: unknown): string {
 }
 
 async function upsertFirestoreUserProfile(user: AuthUser): Promise<void> {
+  if (user.role === "doctor") {
+    cacheRegisteredDoctorLocally(user);
+  }
   const db = getFirebaseDb();
   if (!db) return;
   try {
@@ -111,6 +125,11 @@ async function upsertFirestoreUserProfile(user: AuthUser): Promise<void> {
         role: user.role,
         ...(user.specialty ? { specialty: user.specialty } : {}),
         ...(user.clinicName ? { clinicName: user.clinicName } : {}),
+        ...(user.licenseNumber ? { licenseNumber: user.licenseNumber } : {}),
+        ...(user.city ? { city: user.city } : {}),
+        ...(user.state ? { state: user.state } : {}),
+        ...(user.zip ? { zip: user.zip } : {}),
+        ...(user.consultationMode ? { consultationMode: user.consultationMode } : {}),
         createdAt: user.createdAt,
       })
     ) as Record<string, unknown>;
@@ -121,8 +140,12 @@ async function upsertFirestoreUserProfile(user: AuthUser): Promise<void> {
         fullName: user.fullName,
         specialty: user.specialty || "Internal Medicine",
         clinicName: user.clinicName,
+        licenseNumber: user.licenseNumber,
+        city: user.city,
+        state: user.state,
+        zip: user.zip,
         doctorEmail: user.email,
-        consultationMode: "Both",
+        consultationMode: user.consultationMode || "Both",
         createdAt: user.createdAt,
       });
     }
@@ -160,9 +183,56 @@ function toPublicUser(rec: StoredAccountRecord): AuthUser {
     role: rec.role,
     specialty: rec.specialty,
     clinicName: rec.clinicName,
+    licenseNumber: rec.licenseNumber,
+    city: rec.city,
+    state: rec.state,
+    zip: rec.zip,
+    consultationMode: rec.consultationMode,
     createdAt: rec.createdAt,
     authProvider: rec.authProvider,
   };
+}
+
+function readDoctorDirectoryCache(storage: StorageLike | null): PublicDoctorDirectoryEntry[] {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(REGISTERED_DOCTORS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PublicDoctorDirectoryEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function cacheRegisteredDoctorLocally(
+  user: AuthUser,
+  storage: StorageLike | null = getDefaultStorage()
+): void {
+  if (!storage || user.role !== "doctor" || !user.fullName.trim()) return;
+  try {
+    const entry: PublicDoctorDirectoryEntry = {
+      id: user.id,
+      fullName: user.fullName.trim(),
+      specialty: user.specialty?.trim() || "Internal Medicine",
+      clinicName: user.clinicName?.trim() || undefined,
+      licenseNumber: user.licenseNumber?.trim() || undefined,
+      city: user.city?.trim() || undefined,
+      state: user.state?.trim().toUpperCase() || undefined,
+      zip: user.zip?.trim() || undefined,
+      doctorEmail: user.email.trim().toLowerCase() || undefined,
+      consultationMode: user.consultationMode || "Both",
+      createdAt: user.createdAt,
+    };
+    const existing = readDoctorDirectoryCache(storage).filter(
+      (d) =>
+        d.id !== entry.id &&
+        !(entry.doctorEmail && d.doctorEmail?.toLowerCase() === entry.doctorEmail)
+    );
+    storage.setItem(REGISTERED_DOCTORS_CACHE_KEY, JSON.stringify([entry, ...existing]));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function normalizeEmail(email: string): string {
@@ -269,6 +339,11 @@ export interface CreateAccountInput {
   role: AuthRole;
   specialty?: string;
   clinicName?: string;
+  licenseNumber?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+  consultationMode?: DoctorConsultMode;
 }
 
 export interface AuthResult {
@@ -309,6 +384,11 @@ export async function createLocalAccount(
     role: input.role,
     specialty: input.role === "doctor" ? input.specialty?.trim() || "Internal Medicine" : undefined,
     clinicName: input.role === "doctor" ? input.clinicName?.trim() || undefined : undefined,
+    licenseNumber: input.role === "doctor" ? input.licenseNumber?.trim() || undefined : undefined,
+    city: input.role === "doctor" ? input.city?.trim() || undefined : undefined,
+    state: input.role === "doctor" ? input.state?.trim().toUpperCase() || undefined : undefined,
+    zip: input.role === "doctor" ? input.zip?.trim() || undefined : undefined,
+    consultationMode: input.role === "doctor" ? input.consultationMode || "Both" : undefined,
     createdAt: new Date().toISOString(),
     authProvider: "local",
     passwordSalt,
@@ -317,6 +397,9 @@ export async function createLocalAccount(
 
   writeAccounts(storage, [...accounts, record]);
   const pub = toPublicUser(record);
+  if (pub.role === "doctor") {
+    cacheRegisteredDoctorLocally(pub, storage);
+  }
   writeSession(storage, pub);
   return { ok: true, user: pub };
 }
@@ -352,7 +435,20 @@ export async function signInLocalAccount(
 
 export function updateLocalAccount(
   userId: string,
-  patch: Partial<Pick<AuthUser, "fullName" | "role" | "specialty" | "clinicName">>,
+  patch: Partial<
+    Pick<
+      AuthUser,
+      | "fullName"
+      | "role"
+      | "specialty"
+      | "clinicName"
+      | "licenseNumber"
+      | "city"
+      | "state"
+      | "zip"
+      | "consultationMode"
+    >
+  >,
   storage: StorageLike | null = getDefaultStorage()
 ): AuthResult {
   const accounts = readAccounts(storage);
@@ -373,10 +469,18 @@ export function updateLocalAccount(
     specialty:
       nextRole === "doctor" ? (patch.specialty ?? current.specialty ?? "Internal Medicine") : undefined,
     clinicName: nextRole === "doctor" ? (patch.clinicName ?? current.clinicName) : undefined,
+    licenseNumber: nextRole === "doctor" ? (patch.licenseNumber ?? current.licenseNumber) : undefined,
+    city: nextRole === "doctor" ? (patch.city ?? current.city) : undefined,
+    state: nextRole === "doctor" ? (patch.state ?? current.state)?.toUpperCase() : undefined,
+    zip: nextRole === "doctor" ? (patch.zip ?? current.zip) : undefined,
+    consultationMode: nextRole === "doctor" ? (patch.consultationMode ?? current.consultationMode ?? "Both") : undefined,
   };
   const nextAccounts = accounts.map((a, i) => (i === idx ? updated : a));
   writeAccounts(storage, nextAccounts);
   const pub = toPublicUser(updated);
+  if (pub.role === "doctor") {
+    cacheRegisteredDoctorLocally(pub, storage);
+  }
   writeSession(storage, pub);
   return { ok: true, user: pub };
 }
@@ -399,7 +503,7 @@ export function getUserInitials(name: string): string {
 export function getRegisteredDoctorListings(
   storage: StorageLike | null = getDefaultStorage()
 ): ClinicianListing[] {
-  return readAccounts(storage)
+  const fromAccounts = readAccounts(storage)
     .filter((a) => a.role === "doctor" && a.fullName.trim().length > 0)
     .map((docAcct) =>
       publicDoctorToListing({
@@ -407,11 +511,25 @@ export function getRegisteredDoctorListings(
         fullName: docAcct.fullName,
         specialty: docAcct.specialty || "Internal Medicine",
         clinicName: docAcct.clinicName,
+        licenseNumber: docAcct.licenseNumber,
+        city: docAcct.city,
+        state: docAcct.state,
+        zip: docAcct.zip,
         doctorEmail: docAcct.email,
-        consultationMode: "Both",
+        consultationMode: docAcct.consultationMode || "Both",
         createdAt: docAcct.createdAt,
       })
     );
+  const fromCache = readDoctorDirectoryCache(storage).map(publicDoctorToListing);
+  const seen = new Set<string>();
+  const out: ClinicianListing[] = [];
+  for (const d of [...fromCache, ...fromAccounts]) {
+    const key = (d.doctorEmail || d.id).trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(d);
+  }
+  return out;
 }
 
 export interface AuthModalState {
@@ -432,7 +550,20 @@ interface AuthContextValue {
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signInWithGoogle: (defaultRole?: AuthRole) => Promise<AuthResult>;
   updateAccount: (
-    patch: Partial<Pick<AuthUser, "fullName" | "role" | "specialty" | "clinicName">>
+    patch: Partial<
+      Pick<
+        AuthUser,
+        | "fullName"
+        | "role"
+        | "specialty"
+        | "clinicName"
+        | "licenseNumber"
+        | "city"
+        | "state"
+        | "zip"
+        | "consultationMode"
+      >
+    >
   ) => AuthResult;
   signOut: () => void;
 }
@@ -470,9 +601,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         role,
         specialty: remote?.specialty,
         clinicName: remote?.clinicName,
+        licenseNumber: remote?.licenseNumber,
+        city: remote?.city,
+        state: remote?.state,
+        zip: remote?.zip,
+        consultationMode: remote?.consultationMode,
         createdAt: remote?.createdAt || fbUser.metadata.creationTime || new Date().toISOString(),
         authProvider: "firebase",
       };
+      if (mapped.role === "doctor") {
+        cacheRegisteredDoctorLocally(mapped);
+      }
       setUser(mapped);
     });
     return () => unsub();
@@ -512,6 +651,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             role: input.role,
             specialty: input.role === "doctor" ? input.specialty?.trim() || "Internal Medicine" : undefined,
             clinicName: input.role === "doctor" ? input.clinicName?.trim() || undefined : undefined,
+            licenseNumber: input.role === "doctor" ? input.licenseNumber?.trim() || undefined : undefined,
+            city: input.role === "doctor" ? input.city?.trim() || undefined : undefined,
+            state: input.role === "doctor" ? input.state?.trim().toUpperCase() || undefined : undefined,
+            zip: input.role === "doctor" ? input.zip?.trim() || undefined : undefined,
+            consultationMode: input.role === "doctor" ? input.consultationMode || "Both" : undefined,
             createdAt: new Date().toISOString(),
             authProvider: "firebase",
           };
@@ -548,18 +692,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             role: remote?.role === "doctor" ? "doctor" : "patient",
             specialty: remote?.specialty,
             clinicName: remote?.clinicName,
+            licenseNumber: remote?.licenseNumber,
+            city: remote?.city,
+            state: remote?.state,
+            zip: remote?.zip,
+            consultationMode: remote?.consultationMode,
             createdAt: remote?.createdAt || new Date().toISOString(),
             authProvider: "firebase",
           };
           setUser(mapped);
           if (mapped.role === "doctor") {
+            cacheRegisteredDoctorLocally(mapped);
             void upsertDoctorDirectoryCloud({
               id: mapped.id,
               fullName: mapped.fullName,
               specialty: mapped.specialty || "Internal Medicine",
               clinicName: mapped.clinicName,
+              licenseNumber: mapped.licenseNumber,
+              city: mapped.city,
+              state: mapped.state,
+              zip: mapped.zip,
               doctorEmail: mapped.email,
-              consultationMode: "Both",
+              consultationMode: mapped.consultationMode || "Both",
               createdAt: mapped.createdAt,
             });
           }
@@ -594,6 +748,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         role: remote?.role === "doctor" ? "doctor" : defaultRole,
         specialty: remote?.specialty,
         clinicName: remote?.clinicName,
+        licenseNumber: remote?.licenseNumber,
+        city: remote?.city,
+        state: remote?.state,
+        zip: remote?.zip,
+        consultationMode: remote?.consultationMode,
         createdAt: remote?.createdAt || new Date().toISOString(),
         authProvider: "firebase",
       };
@@ -609,7 +768,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [firebaseConfigured]);
 
   const updateAccount = useCallback(
-    (patch: Partial<Pick<AuthUser, "fullName" | "role" | "specialty" | "clinicName">>): AuthResult => {
+    (
+      patch: Partial<
+        Pick<
+          AuthUser,
+          | "fullName"
+          | "role"
+          | "specialty"
+          | "clinicName"
+          | "licenseNumber"
+          | "city"
+          | "state"
+          | "zip"
+          | "consultationMode"
+        >
+      >
+    ): AuthResult => {
       if (!user) return { ok: false, error: "Not signed in." };
       if (user.authProvider === "firebase") {
         const nextRole = patch.role ?? user.role;
@@ -621,6 +795,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           role: nextRole,
           specialty: nextRole === "doctor" ? patch.specialty ?? user.specialty ?? "Internal Medicine" : undefined,
           clinicName: nextRole === "doctor" ? patch.clinicName ?? user.clinicName : undefined,
+          licenseNumber: nextRole === "doctor" ? patch.licenseNumber ?? user.licenseNumber : undefined,
+          city: nextRole === "doctor" ? patch.city ?? user.city : undefined,
+          state: nextRole === "doctor" ? (patch.state ?? user.state)?.toUpperCase() : undefined,
+          zip: nextRole === "doctor" ? patch.zip ?? user.zip : undefined,
+          consultationMode: nextRole === "doctor" ? patch.consultationMode ?? user.consultationMode ?? "Both" : undefined,
         };
         setUser(updated);
         void upsertFirestoreUserProfile(updated);

@@ -6,10 +6,10 @@ import {
 } from "../engines/reportExplanationEngine";
 import { getRegisteredDoctorListings, useAuth } from "../lib/authStore";
 import {
-  fetchRegisteredDoctorsCloud,
   mergeRegisteredDoctors,
   sendCareMessageCloud,
   subscribeCareMessagesCloud,
+  subscribeRegisteredDoctorsCloud,
   syncWorkspaceToCloud,
   upsertAccessGrantCloud,
 } from "../lib/firestoreSync";
@@ -52,7 +52,10 @@ export const MessagesAccessPage: React.FC<Props> = ({ navigate, preselectedClini
   const [cloudDoctors, setCloudDoctors] = useState<ClinicianListing[]>([]);
 
   useEffect(() => {
-    void fetchRegisteredDoctorsCloud().then(setCloudDoctors);
+    const unsub = subscribeRegisteredDoctorsCloud(setCloudDoctors);
+    return () => {
+      if (unsub) unsub();
+    };
   }, []);
 
   const allClinicians = useMemo(() => {
@@ -62,7 +65,7 @@ export const MessagesAccessPage: React.FC<Props> = ({ navigate, preselectedClini
       return [preselectedClinician, ...merged];
     }
     return merged;
-  }, [cloudDoctors, preselectedClinician]);
+  }, [cloudDoctors, preselectedClinician, user?.id, user?.role]);
 
   const { recommendedClinicians, otherClinicians, recSpecialtyLabel } = useMemo(() => {
     const rec = activeReport

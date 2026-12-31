@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { MARK2_AUTH_SPECIALTIES, useAuth, type AuthRole } from "../lib/authStore";
+import {
+  MARK2_AUTH_SPECIALTIES,
+  useAuth,
+  type AuthRole,
+  type DoctorConsultMode,
+} from "../lib/authStore";
 import { useWorkspace } from "../store/workspaceStore";
+import { US_EMERGENCY_AREAS } from "../types/mark2";
 
 export const AuthModal: React.FC = () => {
   const { authModal, closeAuthModal, signIn, signInWithGoogle, createAccount, firebaseConfigured } = useAuth();
@@ -14,6 +20,11 @@ export const AuthModal: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [specialty, setSpecialty] = useState<string>("Internal Medicine");
   const [clinicName, setClinicName] = useState("");
+  const [licenseNumber, setLicenseNumber] = useState("");
+  const [docCity, setDocCity] = useState("");
+  const [docState, setDocState] = useState("TX");
+  const [docZip, setDocZip] = useState("");
+  const [consultMode, setConsultMode] = useState<DoctorConsultMode>("Both");
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -67,6 +78,16 @@ export const AuthModal: React.FC = () => {
           setError("Passwords do not match.");
           return;
         }
+        if (role === "doctor") {
+          if (licenseNumber.trim().length < 4) {
+            setError("Please enter your Medical License or NPI number (at least 4 characters).");
+            return;
+          }
+          if (docCity.trim().length < 2) {
+            setError("Please enter your practice city so patients can find you.");
+            return;
+          }
+        }
         const res = await createAccount({
           fullName,
           email,
@@ -74,6 +95,11 @@ export const AuthModal: React.FC = () => {
           role,
           specialty: role === "doctor" ? specialty : undefined,
           clinicName: role === "doctor" ? clinicName : undefined,
+          licenseNumber: role === "doctor" ? licenseNumber.trim() : undefined,
+          city: role === "doctor" ? docCity.trim() : undefined,
+          state: role === "doctor" ? docState : undefined,
+          zip: role === "doctor" ? docZip.trim() || undefined : undefined,
+          consultationMode: role === "doctor" ? consultMode : undefined,
         });
         if (!res.ok) {
           setError(res.error || "Could not create account.");
@@ -188,19 +214,76 @@ export const AuthModal: React.FC = () => {
               </label>
 
               {role === "doctor" && (
-                <div className="field-grid">
+                <>
+                  <div className="field-grid">
+                    <label className="field">
+                      Specialty
+                      <select value={specialty} onChange={(e) => setSpecialty(e.target.value)}>
+                        {MARK2_AUTH_SPECIALTIES.map((sp) => (
+                          <option key={sp} value={sp}>
+                            {sp}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      Medical License / NPI *
+                      <input
+                        type="text"
+                        required
+                        value={licenseNumber}
+                        onChange={(e) => setLicenseNumber(e.target.value)}
+                        placeholder="e.g., 1234567890 / MD-TX-4821"
+                      />
+                    </label>
+                  </div>
+                  <div className="field-grid">
+                    <label className="field">
+                      Practice City *
+                      <input
+                        type="text"
+                        required
+                        value={docCity}
+                        onChange={(e) => setDocCity(e.target.value)}
+                        placeholder="e.g., Austin"
+                      />
+                    </label>
+                    <label className="field">
+                      State / Territory *
+                      <select value={docState} onChange={(e) => setDocState(e.target.value)}>
+                        {US_EMERGENCY_AREAS.filter((a) => a.kind !== "nationwide").map((a) => (
+                          <option key={a.code} value={a.code}>
+                            {a.code} — {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="field-grid">
+                    <label className="field">
+                      ZIP Code (optional)
+                      <input
+                        type="text"
+                        maxLength={10}
+                        value={docZip}
+                        onChange={(e) => setDocZip(e.target.value)}
+                        placeholder="e.g., 78701"
+                      />
+                    </label>
+                    <label className="field">
+                      Consultation mode
+                      <select
+                        value={consultMode}
+                        onChange={(e) => setConsultMode(e.target.value as DoctorConsultMode)}
+                      >
+                        <option value="Both">Both (In-person &amp; Telehealth)</option>
+                        <option value="Telehealth">Telehealth only</option>
+                        <option value="In-person">In-person only</option>
+                      </select>
+                    </label>
+                  </div>
                   <label className="field">
-                    Specialty
-                    <select value={specialty} onChange={(e) => setSpecialty(e.target.value)}>
-                      {MARK2_AUTH_SPECIALTIES.map((sp) => (
-                        <option key={sp} value={sp}>
-                          {sp}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">
-                    Clinic / practice (optional)
+                    Clinic / practice name (optional)
                     <input
                       type="text"
                       value={clinicName}
@@ -208,7 +291,7 @@ export const AuthModal: React.FC = () => {
                       placeholder="Riverview Metabolic Care"
                     />
                   </label>
-                </div>
+                </>
               )}
             </>
           )}

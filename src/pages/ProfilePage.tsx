@@ -6,6 +6,7 @@ import {
   getUserInitials,
   useAuth,
   type AuthRole,
+  type DoctorConsultMode,
 } from "../lib/authStore";
 import { validateImportedWorkspaceJson } from "../store/persistence";
 import { selectActivePermissions } from "../store/selectors";
@@ -41,6 +42,11 @@ export const ProfilePage: React.FC = () => {
   const [editRole, setEditRole] = useState<AuthRole>("patient");
   const [editSpecialty, setEditSpecialty] = useState("Internal Medicine");
   const [editClinic, setEditClinic] = useState("");
+  const [editLicense, setEditLicense] = useState("");
+  const [editCity, setEditCity] = useState("");
+  const [editState, setEditState] = useState("TX");
+  const [editZip, setEditZip] = useState("");
+  const [editMode, setEditMode] = useState<DoctorConsultMode>("Both");
   const [accountError, setAccountError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -55,6 +61,11 @@ export const ProfilePage: React.FC = () => {
     setEditRole(user.role);
     setEditSpecialty(user.specialty || "Internal Medicine");
     setEditClinic(user.clinicName || "");
+    setEditLicense(user.licenseNumber || "");
+    setEditCity(user.city || "");
+    setEditState(user.state || "TX");
+    setEditZip(user.zip || "");
+    setEditMode(user.consultationMode || "Both");
     setAccountError("");
     setEditingAccount(true);
   };
@@ -67,6 +78,11 @@ export const ProfilePage: React.FC = () => {
       role: editRole,
       specialty: editRole === "doctor" ? editSpecialty : undefined,
       clinicName: editRole === "doctor" ? editClinic : undefined,
+      licenseNumber: editRole === "doctor" ? editLicense.trim() : undefined,
+      city: editRole === "doctor" ? editCity.trim() : undefined,
+      state: editRole === "doctor" ? editState : undefined,
+      zip: editRole === "doctor" ? editZip.trim() || undefined : undefined,
+      consultationMode: editRole === "doctor" ? editMode : undefined,
     });
     if (!res.ok) {
       setAccountError(res.error || "Could not update account.");
@@ -152,7 +168,15 @@ export const ProfilePage: React.FC = () => {
               </div>
               <p className="small muted" style={{ margin: "4px 0 8px" }}>
                 {user
-                  ? `${user.email}${user.role === "doctor" && user.specialty ? ` · ${user.specialty}` : ""}${user.role === "doctor" && user.clinicName ? ` · ${user.clinicName}` : ""}`
+                  ? `${user.email}${
+                      user.role === "doctor" && user.specialty ? ` · ${user.specialty}` : ""
+                    }${
+                      user.role === "doctor" && user.licenseNumber ? ` · Lic/NPI: ${user.licenseNumber}` : ""
+                    }${
+                      user.role === "doctor" && (user.city || user.state)
+                        ? ` · ${[user.city, user.state, user.zip].filter(Boolean).join(", ")}`
+                        : ""
+                    }${user.role === "doctor" && user.clinicName ? ` · ${user.clinicName}` : ""}`
                   : "Not signed in — using local guest workspace"}
               </p>
               <div className="profile-stat-chips">
@@ -237,15 +261,70 @@ export const ProfilePage: React.FC = () => {
               )}
             </div>
             {editRole === "doctor" && (
-              <label className="field mt-1">
-                Clinic / practice name (optional)
-                <input
-                  type="text"
-                  value={editClinic}
-                  onChange={(e) => setEditClinic(e.target.value)}
-                  placeholder="Riverview Metabolic Care"
-                />
-              </label>
+              <>
+                <div className="field-grid-3 mt-1">
+                  <label className="field">
+                    Medical License / NPI
+                    <input
+                      type="text"
+                      value={editLicense}
+                      onChange={(e) => setEditLicense(e.target.value)}
+                      placeholder="e.g., 1234567890"
+                    />
+                  </label>
+                  <label className="field">
+                    Practice City
+                    <input
+                      type="text"
+                      value={editCity}
+                      onChange={(e) => setEditCity(e.target.value)}
+                      placeholder="e.g., Austin"
+                    />
+                  </label>
+                  <label className="field">
+                    State / Territory
+                    <select value={editState} onChange={(e) => setEditState(e.target.value)}>
+                      {US_EMERGENCY_AREAS.filter((a) => a.kind !== "nationwide").map((a) => (
+                        <option key={a.code} value={a.code}>
+                          {a.code} — {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="field-grid-3 mt-1">
+                  <label className="field">
+                    ZIP Code
+                    <input
+                      type="text"
+                      maxLength={10}
+                      value={editZip}
+                      onChange={(e) => setEditZip(e.target.value)}
+                      placeholder="e.g., 78701"
+                    />
+                  </label>
+                  <label className="field">
+                    Consultation mode
+                    <select
+                      value={editMode}
+                      onChange={(e) => setEditMode(e.target.value as DoctorConsultMode)}
+                    >
+                      <option value="Both">Both (In-person &amp; Telehealth)</option>
+                      <option value="Telehealth">Telehealth only</option>
+                      <option value="In-person">In-person only</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    Clinic / practice name
+                    <input
+                      type="text"
+                      value={editClinic}
+                      onChange={(e) => setEditClinic(e.target.value)}
+                      placeholder="Riverview Metabolic Care"
+                    />
+                  </label>
+                </div>
+              </>
             )}
             {accountError && (
               <p className="small mt-1" style={{ color: "var(--danger)", fontWeight: 700 }}>

@@ -6,10 +6,10 @@ import {
   searchCliniciansWithFallback,
 } from "../data/clinicianDirectory";
 import type { SpecialistRecommendation } from "../engines/reportExplanationEngine";
-import { getRegisteredDoctorListings } from "../lib/authStore";
+import { getRegisteredDoctorListings, useAuth } from "../lib/authStore";
 import {
-  fetchRegisteredDoctorsCloud,
   mergeRegisteredDoctors,
+  subscribeRegisteredDoctorsCloud,
 } from "../lib/firestoreSync";
 import {
   ALL_HEALTH_FOCUSES,
@@ -70,18 +70,22 @@ export const DoctorsPage: React.FC<Props> = ({
   const [specialty, setSpecialty] = useState(doctorPreset?.specialty || "All specialties");
   const [focus, setFocus] = useState<HealthFocus | "All">(doctorPreset?.careFocus || "All");
   const [mode, setMode] = useState<"All" | "Telehealth" | "In-person">("All");
+  const { user } = useAuth();
   const [includeSnapshot, setIncludeSnapshot] = useState(true);
   const [snapshotListings, setSnapshotListings] = useState<ClinicianListing[]>([]);
   const [cloudDoctors, setCloudDoctors] = useState<ClinicianListing[]>([]);
   const [geoStatus, setGeoStatus] = useState("");
 
   useEffect(() => {
-    void fetchRegisteredDoctorsCloud().then(setCloudDoctors);
+    const unsub = subscribeRegisteredDoctorsCloud(setCloudDoctors);
+    return () => {
+      if (unsub) unsub();
+    };
   }, []);
 
   const registeredDoctors = useMemo(
     () => mergeRegisteredDoctors(getRegisteredDoctorListings(), cloudDoctors),
-    [cloudDoctors]
+    [cloudDoctors, user?.id, user?.role, user?.licenseNumber, user?.city, user?.state]
   );
 
   useEffect(() => {
