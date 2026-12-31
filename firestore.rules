@@ -477,11 +477,14 @@ service cloud.firestore {
       // passwords, or private users/{uid} profile fields.
       allow read: if true;
 
+      // Require verified auth email to publish/update directory cards.
       allow create: if isOwner(uid) &&
+                       hasVerifiedAuthEmail() &&
                        isValidDoctorDirectoryEntry(request.resource.data, uid);
 
       // Keep id and createdAt immutable; validate full schema on every update.
       allow update: if isOwner(uid) &&
+                       hasVerifiedAuthEmail() &&
                        isValidDoctorDirectoryEntry(request.resource.data, uid) &&
                        request.resource.data.createdAt == resource.data.createdAt &&
                        areImmutableFieldsUnchanged(['id', 'createdAt']);

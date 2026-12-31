@@ -15,10 +15,13 @@ import type {
   WorkspaceState,
 } from "../types/mark2";
 import {
+  DEFAULT_GUEST_SCOPE,
   clearPersistedWorkspace,
   createInitialWorkspaceState,
   loadWorkspaceState,
+  sanitizeDoctorScopeState,
   saveWorkspaceState,
+  type WorkspaceScope,
 } from "./persistence";
 
 type Action =
@@ -283,6 +286,7 @@ export function workspaceReducer(state: WorkspaceState, action: Action): Workspa
 
 interface WorkspaceContextValue {
   state: WorkspaceState;
+  scope: WorkspaceScope;
   hydrated: boolean;
   updateProfile: (patch: Partial<PatientProfile>) => void;
   addReport: (report: ReviewedReport) => void;
@@ -314,28 +318,35 @@ interface WorkspaceContextValue {
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
-export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const WorkspaceProvider: React.FC<{
+  scope?: WorkspaceScope;
+  children: React.ReactNode;
+}> = ({ scope = DEFAULT_GUEST_SCOPE, children }) => {
   const [state, dispatch] = useReducer(workspaceReducer, undefined, createInitialWorkspaceState);
   const [hydrated, setHydrated] = useState(false);
 
-  // Hydrate once from IndexedDB / localStorage
+  // Hydrate strictly from this scope's isolated namespace
   useEffect(() => {
     let active = true;
-    loadWorkspaceState().then((loaded) => {
+    setHydrated(false);
+    loadWorkspaceState(scope).then((loaded) => {
       if (!active) return;
-      dispatch({ type: "HYDRATE", state: loaded });
+      dispatch({
+        type: "HYDRATE",
+        state: scope.role === "doctor" ? sanitizeDoctorScopeState(loaded) : loaded,
+      });
       setHydrated(true);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [scope.role, scope.uid]);
 
-  // Persist after hydration on every state change
+  // Persist strictly inside this scope's isolated namespace
   useEffect(() => {
     if (!hydrated) return;
-    void saveWorkspaceState(state);
-  }, [state, hydrated]);
+    void saveWorkspaceState(state, scope);
+  }, [state, hydrated, scope.role, scope.uid]);
 
   // Sync theme mode onto <html data-theme="...">
   useEffect(() => {
@@ -397,14 +408,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const clearAssistantMessages = useCallback(() => dispatch({ type: "CLEAR_ASSISTANT_MESSAGES" }), []);
   const importWorkspace = useCallback((next: WorkspaceState) => dispatch({ type: "IMPORT_WORKSPACE", state: next }), []);
   const resetWorkspace = useCallback(async () => {
-    await clearPersistedWorkspace();
+    await clearPersistedWorkspace(scope);
     dispatch({ type: "RESET_WORKSPACE" });
-  }, []);
+  }, [scope.role, scope.uid]);
 
   return (
     <WorkspaceContext.Provider
       value={{
         state,
+        scope,
         hydrated,
         updateProfile,
         addReport,

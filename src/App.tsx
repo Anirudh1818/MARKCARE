@@ -93,28 +93,29 @@ export const App: React.FC = () => {
     }
   }, [user?.id, user?.role]);
 
-  // Pull cloud profile baseline safely once per Firebase login (never wipes local guest reports)
+  // Pull cloud profile baseline ONLY for signed-in Patients (NEVER for Doctors or Guests!)
   useEffect(() => {
-    if (!hydrated || user?.authProvider !== "firebase") return;
+    if (!hydrated || user?.authProvider !== "firebase" || user.role !== "patient") return;
     if (hydratedCloudUidRef.current === user.id) return;
     hydratedCloudUidRef.current = user.id;
     void fetchWorkspaceFromCloud(user.id).then((remote) => {
       if (remote?.profile && state.reports.length === 0) {
         updateProfile(remote.profile);
       }
-      // Push current de-identified structured summaries to cloud right after sign-in
-      void syncWorkspaceToCloud(user.id, state);
+      if (state.reports.length > 0 || state.activeNutritionChart) {
+        void syncWorkspaceToCloud(user.id, state);
+      }
     });
-  }, [hydrated, user?.id, user?.authProvider]);
+  }, [hydrated, user?.id, user?.authProvider, user?.role]);
 
-  // Debounced background sync of de-identified structured workspace state when signed in via Firebase
+  // Debounced background sync strictly for signed-in Patients (NEVER writes patient workspace to Doctor UIDs!)
   useEffect(() => {
-    if (!hydrated || user?.authProvider !== "firebase") return;
+    if (!hydrated || user?.authProvider !== "firebase" || user.role !== "patient") return;
     const timer = window.setTimeout(() => {
       void syncWorkspaceToCloud(user.id, state);
     }, 1500);
     return () => window.clearTimeout(timer);
-  }, [hydrated, user?.id, user?.authProvider, state]);
+  }, [hydrated, user?.id, user?.authProvider, user?.role, state]);
 
   useEffect(() => {
     const onHash = () => setRoute(readRouteFromHash());

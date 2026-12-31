@@ -53,7 +53,15 @@ import {
 } from "../engines/reportParser";
 import { computeMlRiskSummary, runNhanesLogisticModel } from "../engines/riskEngine";
 import { normalizeUnitValue } from "../engines/unitNormalizer";
-import { createInitialWorkspaceState, migrateWorkspaceState, WORKSPACE_SCHEMA_VERSION } from "../store/persistence";
+import {
+  createBackupEnvelope,
+  createInitialWorkspaceState,
+  getStorageKey,
+  migrateWorkspaceState,
+  sanitizeDoctorScopeState,
+  validateImportedWorkspaceJson,
+  WORKSPACE_SCHEMA_VERSION,
+} from "../store/persistence";
 import {
   getAccurateReportFocusLabel,
   selectActivePermissions,
@@ -1788,5 +1796,39 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
       { ...localDoctors[0], id: "cloud-uid-99" },
     ]);
     expect(merged).toHaveLength(1);
+  });
+
+  it("isolates storage namespaces by role/UID, strips patient data for doctors, and rejects cross-role backup imports", () => {
+    // 1. Strict per-role + per-UID storage keys
+    expect(getStorageKey({ role: "guest", uid: null })).toBe("markcare:guest:workspace:v2");
+    expect(getStorageKey({ role: "patient", uid: "pat-123" })).toBe(
+      "markcare:patient:pat-123:workspace:v2"
+    );
+    expect(getStorageKey({ role: "doctor", uid: "doc-456" })).toBe(
+      "markcare:doctor:doc-456:profile:v2"
+    );
+
+    // 2. Doctor scope sanitizer strips all patient reports, biometrics, charts, and assistant logs
+    const rpt = makeReviewedReportFromSample("sample-obesity", 42);
+    let dirty = createInitialWorkspaceState();
+    dirty = workspaceReducer(dirty, { type: "ADD_REPORT", report: rpt });
+    const doctorClean = sanitizeDoctorScopeState(dirty);
+    expect(doctorClean.reports).toHaveLength(0);
+    expect(doctorClean.activeReportId).toBeNull();
+    expect(doctorClean.activeNutritionChart).toBeNull();
+    expect(doctorClean.savedNutritionCharts).toHaveLength(0);
+    expect(doctorClean.assistantMessages).toHaveLength(0);
+
+    // 3. Role-safe backup envelope rejects cross-role imports while staying v1-compatible for patients
+    const patientBackup = JSON.stringify(createBackupEnvelope("patient", dirty));
+    const doctorBackup = JSON.stringify(createBackupEnvelope("doctor", { themeMode: "dark" }));
+    const legacyV1 = JSON.stringify(dirty);
+
+    expect(() => validateImportedWorkspaceJson(patientBackup, "doctor")).toThrow(/Role mismatch/i);
+    expect(() => validateImportedWorkspaceJson(doctorBackup, "patient")).toThrow(/Role mismatch/i);
+    expect(() => validateImportedWorkspaceJson(legacyV1, "doctor")).toThrow(/Role mismatch/i);
+    expect(validateImportedWorkspaceJson(patientBackup, "patient").reports).toHaveLength(1);
+    expect(validateImportedWorkspaceJson(legacyV1, "patient").reports).toHaveLength(1);
+    expect(validateImportedWorkspaceJson(doctorBackup, "doctor").reports).toHaveLength(0);
   });
 });

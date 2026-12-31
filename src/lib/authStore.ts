@@ -3,6 +3,7 @@ import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -39,6 +40,7 @@ export interface AuthUser {
   state?: string;
   zip?: string;
   consultationMode?: DoctorConsultMode;
+  emailVerified?: boolean;
   createdAt: string;
   authProvider: AuthProviderKind;
 }
@@ -56,7 +58,8 @@ export interface StorageLike {
 
 export const AUTH_ACCOUNTS_KEY = "mark2_auth_accounts_v1";
 export const AUTH_SESSION_KEY = "mark2_auth_session_v1";
-export const REGISTERED_DOCTORS_CACHE_KEY = "mark2_registered_doctors_v1";
+export const REGISTERED_DOCTORS_CACHE_KEY = "markcare:directory:doctors_cache:v2";
+const LEGACY_DOCTORS_CACHE_KEY = "mark2_registered_doctors_v1";
 
 export const MARK2_AUTH_SPECIALTIES = [
   "Internal Medicine",
@@ -134,7 +137,8 @@ async function upsertFirestoreUserProfile(user: AuthUser): Promise<void> {
       })
     ) as Record<string, unknown>;
     await setDoc(doc(db, "users", user.id), clean, { merge: true });
-    if (user.role === "doctor") {
+    // Publish a doctor to the public Firestore directory ONLY after email verification
+    if (user.role === "doctor" && user.emailVerified !== false) {
       await upsertDoctorDirectoryCloud({
         id: user.id,
         fullName: user.fullName,
@@ -196,7 +200,9 @@ function toPublicUser(rec: StoredAccountRecord): AuthUser {
 function readDoctorDirectoryCache(storage: StorageLike | null): PublicDoctorDirectoryEntry[] {
   if (!storage) return [];
   try {
-    const raw = storage.getItem(REGISTERED_DOCTORS_CACHE_KEY);
+    const raw =
+      storage.getItem(REGISTERED_DOCTORS_CACHE_KEY) ||
+      storage.getItem(LEGACY_DOCTORS_CACHE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as PublicDoctorDirectoryEntry[]) : [];
@@ -549,6 +555,8 @@ interface AuthContextValue {
   createAccount: (input: CreateAccountInput) => Promise<AuthResult>;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signInWithGoogle: (defaultRole?: AuthRole) => Promise<AuthResult>;
+  resendVerificationEmail: () => Promise<{ ok: boolean; message: string }>;
+  refreshEmailVerification: () => Promise<{ ok: boolean; verified: boolean; message: string }>;
   updateAccount: (
     patch: Partial<
       Pick<
@@ -606,10 +614,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         state: remote?.state,
         zip: remote?.zip,
         consultationMode: remote?.consultationMode,
+        emailVerified: fbUser.emailVerified,
         createdAt: remote?.createdAt || fbUser.metadata.creationTime || new Date().toISOString(),
         authProvider: "firebase",
       };
-      if (mapped.role === "doctor") {
+      if (mapped.role === "doctor" && mapped.emailVerified) {
         cacheRegisteredDoctorLocally(mapped);
       }
       setUser(mapped);
@@ -644,6 +653,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           const cred = await createUserWithEmailAndPassword(auth, email, input.password);
           await firebaseUpdateProfile(cred.user, { displayName: fullName });
+          if (input.role === "doctor") {
+            try {
+              await sendEmailVerification(cred.user);
+            } catch {
+              // Non-blocking if email rate-limited
+            }
+          }
           const newUser: AuthUser = {
             id: cred.user.uid,
             fullName,
@@ -656,12 +672,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             state: input.role === "doctor" ? input.state?.trim().toUpperCase() || undefined : undefined,
             zip: input.role === "doctor" ? input.zip?.trim() || undefined : undefined,
             consultationMode: input.role === "doctor" ? input.consultationMode || "Both" : undefined,
+            emailVerified: cred.user.emailVerified,
             createdAt: new Date().toISOString(),
             authProvider: "firebase",
           };
           await upsertFirestoreUserProfile(newUser);
           setUser(newUser);
-          setAuthToast(`Welcome, ${newUser.fullName.split(" ")[0]}! Signed in as ${newUser.role === "doctor" ? "Doctor" : "Patient"}.`);
+          setAuthToast(
+            newUser.role === "doctor" && !newUser.emailVerified
+              ? `Account created! Please check ${email} to verify your doctor account.`
+              : `Welcome, ${newUser.fullName.split(" ")[0]}! Signed in as ${newUser.role === "doctor" ? "Doctor" : "Patient"}.`
+          );
           return { ok: true, user: newUser };
         } catch (err) {
           return { ok: false, error: friendlyFirebaseAuthError(err) };
@@ -697,11 +718,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             state: remote?.state,
             zip: remote?.zip,
             consultationMode: remote?.consultationMode,
+            emailVerified: cred.user.emailVerified,
             createdAt: remote?.createdAt || new Date().toISOString(),
             authProvider: "firebase",
           };
           setUser(mapped);
-          if (mapped.role === "doctor") {
+          if (mapped.role === "doctor" && mapped.emailVerified) {
             cacheRegisteredDoctorLocally(mapped);
             void upsertDoctorDirectoryCloud({
               id: mapped.id,
@@ -753,6 +775,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         state: remote?.state,
         zip: remote?.zip,
         consultationMode: remote?.consultationMode,
+        emailVerified: cred.user.emailVerified,
         createdAt: remote?.createdAt || new Date().toISOString(),
         authProvider: "firebase",
       };
@@ -826,6 +849,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthToast("Signed out safely. Your saved lab reports and charts remain on this device.");
   }, [firebaseConfigured]);
 
+  const resendVerificationEmail = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    const auth = getFirebaseAuth();
+    if (!firebaseConfigured || !auth?.currentUser) {
+      return { ok: false, message: "No active Firebase session found." };
+    }
+    try {
+      await sendEmailVerification(auth.currentUser);
+      return {
+        ok: true,
+        message: `Verification email sent to ${auth.currentUser.email}. Check your inbox and spam folder.`,
+      };
+    } catch (err) {
+      return { ok: false, message: friendlyFirebaseAuthError(err) };
+    }
+  }, [firebaseConfigured]);
+
+  const refreshEmailVerification = useCallback(async (): Promise<{
+    ok: boolean;
+    verified: boolean;
+    message: string;
+  }> => {
+    const auth = getFirebaseAuth();
+    if (!firebaseConfigured || !auth?.currentUser) {
+      return { ok: false, verified: false, message: "No active Firebase session found." };
+    }
+    try {
+      await auth.currentUser.reload();
+      const verified = Boolean(auth.currentUser.emailVerified);
+      if (user) {
+        const updated: AuthUser = { ...user, emailVerified: verified };
+        setUser(updated);
+        if (verified && updated.role === "doctor") {
+          await upsertFirestoreUserProfile(updated);
+          setAuthToast("Email verified! Your Doctor Portal & Find a Doctor listing are now live.");
+        }
+      }
+      return {
+        ok: true,
+        verified,
+        message: verified
+          ? "Email verified! Unlocking your Doctor workspace…"
+          : "Still not verified yet. Please click the link in your email inbox first, then refresh.",
+      };
+    } catch (err) {
+      return { ok: false, verified: false, message: friendlyFirebaseAuthError(err) };
+    }
+  }, [firebaseConfigured, user]);
+
   const clearAuthToast = useCallback(() => setAuthToast(""), []);
 
   return React.createElement(
@@ -842,6 +913,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         createAccount,
         signIn,
         signInWithGoogle,
+        resendVerificationEmail,
+        refreshEmailVerification,
         updateAccount,
         signOut,
       },

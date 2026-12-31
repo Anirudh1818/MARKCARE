@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { DoctorEmailVerificationGate } from "../components/DoctorEmailVerificationGate";
 import { RangeBar } from "../components/RangeBar";
 import { BIOMARKER_METADATA, classifyBiomarkerValue } from "../engines/unitNormalizer";
 import { useAuth } from "../lib/authStore";
@@ -80,6 +81,23 @@ export const ClinicianPortalPage: React.FC<{ navigate: (route: WorkspaceRoute) =
     }
     setReplyDrafts((prev) => ({ ...prev, [grantId]: "" }));
   };
+
+  if (isDoctor && user?.authProvider === "firebase" && user.emailVerified === false) {
+    return (
+      <>
+        <section className="hero clinician-hero">
+          <div>
+            <p className="eyebrow">MARKCARE CLINICIAN PORTAL</p>
+            <h2>MarkCare Clinician Portal</h2>
+            <p>
+              Verify your clinician email address to unlock shared patient workspaces, real-time messaging, and public listing in <strong>Find a doctor</strong>.
+            </p>
+          </div>
+        </section>
+        <DoctorEmailVerificationGate />
+      </>
+    );
+  }
 
   if (!hasPortalAccess) {
     return (
