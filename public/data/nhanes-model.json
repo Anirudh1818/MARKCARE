@@ -1,0 +1,558 @@
+{
+  "modelVersion": "mark2-nhanes-lab-baseline-v1",
+  "endpoint": "Measured HbA1c at least 5.7% on the same survey cycle",
+  "intendedUse": "Fictional-case demonstration of a cross-sectional supervised ML pipeline only; not individual disease risk, future prediction, diagnosis, screening recommendation, or treatment.",
+  "algorithm": "Unweighted L2-regularized logistic regression (C=1), train-only standard scaling, fixed predictors; no tuning on the later survey cycle",
+  "trainingCycle": "2017\u20132018",
+  "holdoutCycle": "Aug 2021\u2013Aug 2023",
+  "features": [
+    {
+      "key": "age",
+      "source": "RIDAGEYR",
+      "label": "Age",
+      "unit": "years"
+    },
+    {
+      "key": "bmi",
+      "source": "BMXBMI",
+      "label": "Measured BMI",
+      "unit": "kg/m\u00b2"
+    },
+    {
+      "key": "waist",
+      "source": "BMXWAIST",
+      "label": "Measured waist circumference",
+      "unit": "cm"
+    }
+  ],
+  "labelDefinition": {
+    "variable": "LBXGH",
+    "operator": ">=",
+    "value": 5.7,
+    "unit": "%",
+    "source": "https://www.cdc.gov/diabetes/diabetes-testing/prediabetes-a1c-test.html",
+    "note": "Binary laboratory category, not confirmed diabetes or future progression; known and unknown disease histories are mixed."
+  },
+  "parameters": {
+    "mean": [
+      49.38328792007266,
+      29.892892824704813,
+      100.81021798365123
+    ],
+    "scale": [
+      16.299138030671955,
+      7.23298572851579,
+      17.181295673616585
+    ],
+    "coef": [
+      0.968435668806344,
+      0.26605736306929584,
+      0.30026155752640876
+    ],
+    "intercept": -0.3166502299429797
+  },
+  "trainFeatureRange": {
+    "RIDAGEYR": {
+      "min": 20.0,
+      "max": 79.0
+    },
+    "BMXBMI": {
+      "min": 14.8,
+      "max": 67.7
+    },
+    "BMXWAIST": {
+      "min": 57.9,
+      "max": 169.5
+    }
+  },
+  "cohorts": {
+    "train": {
+      "demographicsRows": 9254,
+      "adults20To79": 5142,
+      "knownPregnancyExcluded": 55,
+      "incompleteOrInvalidExcluded": 683,
+      "completeCases": 4404,
+      "positive": 1951,
+      "negative": 2453,
+      "prevalenceUnweighted": 0.4430063578564941
+    },
+    "holdout": {
+      "demographicsRows": 11933,
+      "adults20To79": 7284,
+      "knownPregnancyExcluded": 41,
+      "incompleteOrInvalidExcluded": 2074,
+      "completeCases": 5169,
+      "positive": 2004,
+      "negative": 3165,
+      "prevalenceUnweighted": 0.387695879280325
+    }
+  },
+  "holdout": {
+    "model": {
+      "n": 5169,
+      "positive": 2004,
+      "observedFraction": 0.387695879280325,
+      "meanModelProbability": 0.48147839832584133,
+      "auroc": 0.7480549170221957,
+      "averagePrecision": 0.6154276782464507,
+      "brier": 0.20523526597365385,
+      "logLoss": 0.5949325233298439,
+      "accuracyAtHalf": 0.6720835751596054,
+      "sensitivityAtHalf": 0.7325349301397206,
+      "specificityAtHalf": 0.6338072669826225,
+      "confusionAtHalf": {
+        "TN": 2006,
+        "FP": 1159,
+        "FN": 536,
+        "TP": 1468
+      }
+    },
+    "ageOnly": {
+      "n": 5169,
+      "positive": 2004,
+      "observedFraction": 0.387695879280325,
+      "meanModelProbability": 0.483431521857279,
+      "auroc": 0.6984200635064785,
+      "averagePrecision": 0.5386275923257746,
+      "brier": 0.22018079612542338,
+      "logLoss": 0.6290091155585229,
+      "accuracyAtHalf": 0.6444186496420972,
+      "sensitivityAtHalf": 0.7130738522954092,
+      "specificityAtHalf": 0.6009478672985782,
+      "confusionAtHalf": {
+        "TN": 1902,
+        "FP": 1263,
+        "FN": 575,
+        "TP": 1429
+      }
+    },
+    "constantPrevalence": {
+      "n": 5169,
+      "positive": 2004,
+      "observedFraction": 0.387695879280325,
+      "meanModelProbability": 0.4430063578564941,
+      "auroc": 0.5,
+      "averagePrecision": 0.387695879280325,
+      "brier": 0.24044703350970556,
+      "logLoss": 0.6739720641635546,
+      "accuracyAtHalf": 0.612304120719675,
+      "sensitivityAtHalf": 0.0,
+      "specificityAtHalf": 1.0,
+      "confusionAtHalf": {
+        "TN": 3165,
+        "FP": 0,
+        "FN": 2004,
+        "TP": 0
+      }
+    },
+    "phlebotomyWeightedSensitivity": {
+      "n": 5169,
+      "positive": 2004,
+      "observedFraction": 0.3344965021506964,
+      "meanModelProbability": 0.4160010889043299,
+      "auroc": 0.7597369615710517,
+      "averagePrecision": 0.5801455968242526,
+      "brier": 0.19000024328994844,
+      "logLoss": 0.5591897315929982,
+      "accuracyAtHalf": 0.7042414583328472,
+      "sensitivityAtHalf": 0.6316729225099806,
+      "specificityAtHalf": 0.7407159794696889,
+      "confusionAtHalf": null
+    },
+    "calibration": [
+      {
+        "lower": 0.0,
+        "upper": 0.1,
+        "n": 256,
+        "meanProbability": 0.07865425034279606,
+        "observedFraction": 0.05859375
+      },
+      {
+        "lower": 0.1,
+        "upper": 0.2,
+        "n": 611,
+        "meanProbability": 0.15056076252515638,
+        "observedFraction": 0.0867430441898527
+      },
+      {
+        "lower": 0.2,
+        "upper": 0.3,
+        "n": 582,
+        "meanProbability": 0.24605660513516966,
+        "observedFraction": 0.17869415807560138
+      },
+      {
+        "lower": 0.3,
+        "upper": 0.4,
+        "n": 517,
+        "meanProbability": 0.35032564821325834,
+        "observedFraction": 0.29980657640232106
+      },
+      {
+        "lower": 0.4,
+        "upper": 0.5,
+        "n": 576,
+        "meanProbability": 0.45316463556089054,
+        "observedFraction": 0.3628472222222222
+      },
+      {
+        "lower": 0.5,
+        "upper": 0.6,
+        "n": 702,
+        "meanProbability": 0.5541846107080937,
+        "observedFraction": 0.44017094017094016
+      },
+      {
+        "lower": 0.6,
+        "upper": 0.7,
+        "n": 777,
+        "meanProbability": 0.6508201492909675,
+        "observedFraction": 0.5379665379665379
+      },
+      {
+        "lower": 0.7,
+        "upper": 0.8,
+        "n": 761,
+        "meanProbability": 0.7476208026133713,
+        "observedFraction": 0.5965834428383706
+      },
+      {
+        "lower": 0.8,
+        "upper": 0.9,
+        "n": 358,
+        "meanProbability": 0.8406306131284551,
+        "observedFraction": 0.7486033519553073
+      },
+      {
+        "lower": 0.9,
+        "upper": 1.0,
+        "n": 29,
+        "meanProbability": 0.9199155018181002,
+        "observedFraction": 0.6551724137931034
+      }
+    ],
+    "subgroups": [
+      {
+        "group": "Age 20\u201339",
+        "metrics": {
+          "n": 1362,
+          "positive": 190,
+          "observedFraction": 0.1395007342143906,
+          "meanModelProbability": 0.20080450508898406,
+          "auroc": 0.7055191305909825,
+          "averagePrecision": 0.2791644349086679,
+          "brier": 0.11639327688996576,
+          "logLoss": 0.38687357818272305,
+          "accuracyAtHalf": 0.8531571218795888,
+          "sensitivityAtHalf": 0.07368421052631578,
+          "specificityAtHalf": 0.9795221843003413,
+          "confusionAtHalf": {
+            "TN": 1148,
+            "FP": 24,
+            "FN": 176,
+            "TP": 14
+          }
+        }
+      },
+      {
+        "group": "Age 40\u201359",
+        "metrics": {
+          "n": 1598,
+          "positive": 631,
+          "observedFraction": 0.3948685857321652,
+          "meanModelProbability": 0.44466545221878884,
+          "auroc": 0.7049724915885063,
+          "averagePrecision": 0.593993671531936,
+          "brier": 0.2125766020969105,
+          "logLoss": 0.6146710854422885,
+          "accuracyAtHalf": 0.6652065081351689,
+          "sensitivityAtHalf": 0.5118858954041204,
+          "specificityAtHalf": 0.765253360910031,
+          "confusionAtHalf": {
+            "TN": 740,
+            "FP": 227,
+            "FN": 308,
+            "TP": 323
+          }
+        }
+      },
+      {
+        "group": "Age 60\u201379",
+        "metrics": {
+          "n": 2209,
+          "positive": 1183,
+          "observedFraction": 0.5355364418288818,
+          "meanModelProbability": 0.6811637448480999,
+          "auroc": 0.6418956661871642,
+          "averagePrecision": 0.6579742803764477,
+          "brier": 0.2547016915087462,
+          "logLoss": 0.7089361725080658,
+          "accuracyAtHalf": 0.5654142145767316,
+          "sensitivityAtHalf": 0.9560439560439561,
+          "specificityAtHalf": 0.11500974658869395,
+          "confusionAtHalf": {
+            "TN": 118,
+            "FP": 908,
+            "FN": 52,
+            "TP": 1131
+          }
+        }
+      },
+      {
+        "group": "Recorded male (NHANES RIAGENDR=1)",
+        "metrics": {
+          "n": 2350,
+          "positive": 947,
+          "observedFraction": 0.40297872340425533,
+          "meanModelProbability": 0.4876800017711563,
+          "auroc": 0.7303071333791445,
+          "averagePrecision": 0.6145169261626066,
+          "brier": 0.21250061273407614,
+          "logLoss": 0.6127438313841693,
+          "accuracyAtHalf": 0.6570212765957447,
+          "sensitivityAtHalf": 0.7180570221752904,
+          "specificityAtHalf": 0.6158232359230221,
+          "confusionAtHalf": {
+            "TN": 864,
+            "FP": 539,
+            "FN": 267,
+            "TP": 680
+          }
+        }
+      },
+      {
+        "group": "Recorded female (NHANES RIAGENDR=2)",
+        "metrics": {
+          "n": 2819,
+          "positive": 1057,
+          "observedFraction": 0.3749556580347641,
+          "meanModelProbability": 0.4763085621795163,
+          "auroc": 0.7632834237347471,
+          "averagePrecision": 0.6174333430680243,
+          "brier": 0.1991786626082788,
+          "logLoss": 0.580084501361889,
+          "accuracyAtHalf": 0.6846399432422845,
+          "sensitivityAtHalf": 0.7455061494796594,
+          "specificityAtHalf": 0.6481271282633371,
+          "confusionAtHalf": {
+            "TN": 1142,
+            "FP": 620,
+            "FN": 269,
+            "TP": 788
+          }
+        }
+      },
+      {
+        "group": "Mexican American",
+        "metrics": {
+          "n": 363,
+          "positive": 166,
+          "observedFraction": 0.4573002754820937,
+          "meanModelProbability": 0.4123554342401808,
+          "auroc": 0.7844015656534769,
+          "averagePrecision": 0.7515406629487749,
+          "brier": 0.19143265934628637,
+          "logLoss": 0.5613543531794667,
+          "accuracyAtHalf": 0.7162534435261708,
+          "sensitivityAtHalf": 0.5602409638554217,
+          "specificityAtHalf": 0.8477157360406091,
+          "confusionAtHalf": {
+            "TN": 167,
+            "FP": 30,
+            "FN": 73,
+            "TP": 93
+          }
+        }
+      },
+      {
+        "group": "Other Hispanic",
+        "metrics": {
+          "n": 539,
+          "positive": 220,
+          "observedFraction": 0.40816326530612246,
+          "meanModelProbability": 0.42607290222768296,
+          "auroc": 0.7889569677970933,
+          "averagePrecision": 0.6909123843258744,
+          "brier": 0.1833102431046154,
+          "logLoss": 0.5480166856130332,
+          "accuracyAtHalf": 0.7365491651205937,
+          "sensitivityAtHalf": 0.6681818181818182,
+          "specificityAtHalf": 0.7836990595611285,
+          "confusionAtHalf": {
+            "TN": 250,
+            "FP": 69,
+            "FN": 73,
+            "TP": 147
+          }
+        }
+      },
+      {
+        "group": "Non-Hispanic White",
+        "metrics": {
+          "n": 3053,
+          "positive": 1029,
+          "observedFraction": 0.33704552898788076,
+          "meanModelProbability": 0.5118301776515445,
+          "auroc": 0.7771681512808399,
+          "averagePrecision": 0.5888407165837456,
+          "brier": 0.20853548137999448,
+          "logLoss": 0.6015525664868638,
+          "accuracyAtHalf": 0.660006550933508,
+          "sensitivityAtHalf": 0.8396501457725948,
+          "specificityAtHalf": 0.5686758893280632,
+          "confusionAtHalf": {
+            "TN": 1151,
+            "FP": 873,
+            "FN": 165,
+            "TP": 864
+          }
+        }
+      },
+      {
+        "group": "Non-Hispanic Black",
+        "metrics": {
+          "n": 596,
+          "positive": 327,
+          "observedFraction": 0.5486577181208053,
+          "meanModelProbability": 0.47947969421629627,
+          "auroc": 0.6860611848163433,
+          "averagePrecision": 0.7123591278309552,
+          "brier": 0.23006401857850092,
+          "logLoss": 0.6556232501964087,
+          "accuracyAtHalf": 0.6308724832214765,
+          "sensitivityAtHalf": 0.6269113149847095,
+          "specificityAtHalf": 0.6356877323420075,
+          "confusionAtHalf": {
+            "TN": 171,
+            "FP": 98,
+            "FN": 122,
+            "TP": 205
+          }
+        }
+      },
+      {
+        "group": "Non-Hispanic Asian",
+        "metrics": {
+          "n": 286,
+          "positive": 117,
+          "observedFraction": 0.4090909090909091,
+          "meanModelProbability": 0.3685987179860104,
+          "auroc": 0.8062003742477116,
+          "averagePrecision": 0.7030406272702789,
+          "brier": 0.18052198493004504,
+          "logLoss": 0.5351878356390428,
+          "accuracyAtHalf": 0.7062937062937062,
+          "sensitivityAtHalf": 0.5470085470085471,
+          "specificityAtHalf": 0.8165680473372781,
+          "confusionAtHalf": {
+            "TN": 138,
+            "FP": 31,
+            "FN": 53,
+            "TP": 64
+          }
+        }
+      },
+      {
+        "group": "Other / multiple races",
+        "metrics": {
+          "n": 332,
+          "positive": 145,
+          "observedFraction": 0.4367469879518072,
+          "meanModelProbability": 0.46872548358219807,
+          "auroc": 0.7512815784621059,
+          "averagePrecision": 0.7026261940556181,
+          "brier": 0.20229080128260382,
+          "logLoss": 0.5894530896029248,
+          "accuracyAtHalf": 0.6746987951807228,
+          "sensitivityAtHalf": 0.6551724137931034,
+          "specificityAtHalf": 0.6898395721925134,
+          "confusionAtHalf": {
+            "TN": 129,
+            "FP": 58,
+            "FN": 50,
+            "TP": 95
+          }
+        }
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "id": "A",
+      "name": "Fictional case A",
+      "age": 30,
+      "bmi": 24.0,
+      "waist": 82.0,
+      "expectedProbability": 0.11775878667989077
+    },
+    {
+      "id": "B",
+      "name": "Fictional case B",
+      "age": 54,
+      "bmi": 32.0,
+      "waist": 105.0,
+      "expectedProbability": 0.5270701521989627
+    },
+    {
+      "id": "C",
+      "name": "Fictional case C",
+      "age": 70,
+      "bmi": 29.0,
+      "waist": 100.0,
+      "expectedProbability": 0.7029356416819255
+    }
+  ],
+  "sources": {
+    "DEMO_J": {
+      "url": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/DEMO_J.xpt",
+      "documentation": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/DEMO_J.htm",
+      "sha256": "c0b46e0345ea19404928656277c8b0d10b0cca348a9b2fe4fc3c67e8b7ee73ec",
+      "rows": 9254
+    },
+    "BMX_J": {
+      "url": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/BMX_J.xpt",
+      "documentation": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/BMX_J.htm",
+      "sha256": "8d675e42d8826ac98714b2c3dd4c5138a5e353fb4424f7eff5e6db4a01ce838a",
+      "rows": 8704
+    },
+    "GHB_J": {
+      "url": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/GHB_J.xpt",
+      "documentation": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/GHB_J.htm",
+      "sha256": "35f07094573a0061a03ed609a5a363b34eb1b1c7065d1623b43d72e132a8a654",
+      "rows": 6401
+    },
+    "DEMO_L": {
+      "url": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2021/DataFiles/DEMO_L.xpt",
+      "documentation": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2021/DataFiles/DEMO_L.htm",
+      "sha256": "ca4374a158b493b8b0163e1388da21d57a18d1b9cecff2aa4e2fa2bec494fe23",
+      "rows": 11933
+    },
+    "BMX_L": {
+      "url": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2021/DataFiles/BMX_L.xpt",
+      "documentation": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2021/DataFiles/BMX_L.htm",
+      "sha256": "44440c416d9ad709e8b1708a5975378ab4d5b18edc39eb5015c2ae7186500170",
+      "rows": 8860
+    },
+    "GHB_L": {
+      "url": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2021/DataFiles/GHB_L.xpt",
+      "documentation": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2021/DataFiles/GHB_L.htm",
+      "sha256": "67aee0353160e2392dc0a33bece99b90764a630c76d82415ac4639105ad9dd03",
+      "rows": 7199
+    }
+  },
+  "runtime": {
+    "python": "3.12.16",
+    "pandas": "2.2.3",
+    "numpy": "2.3.5",
+    "scikitLearn": "1.8.0"
+  },
+  "limitations": [
+    "Cross-sectional association only: same-cycle laboratory measurement, not incident diabetes or future risk.",
+    "Complete-case adults aged 20\u201379; excludes known pregnancies but pregnancy status is unavailable for many. No real-world clinical validation.",
+    "Age, BMI, and waist circumference are independently measured inputs; no HbA1c, glucose, medications, diagnosis, or derivative enters the feature vector. Race and survey-recorded gender used only for aggregate evaluation.",
+    "Model fitted unweighted; unweighted holdout metrics are sample metrics, not nationally representative estimates. Weighted sensitivity uses later-cycle phlebotomy weights as descriptive point estimates, no survey-design variance or nonresponse adjustment beyond original weights.",
+    "NHANES survey design, missingness, assay change, measured-versus-self-reported values and temporal population shifts limit transfer. No performance guarantee for any subgroup.",
+    "Illustrative 0.50 classification threshold is not a clinical decision threshold. Calibration bins and subgroup estimates are descriptive; no calibration fit or threshold tuning on holdout.",
+    "No participant-level records or identifiable data are included in the export, and no personalized model input is enabled."
+  ]
+}

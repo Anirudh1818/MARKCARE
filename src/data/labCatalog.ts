@@ -1,0 +1,867 @@
+/**
+ * Comprehensive US-Standard Universal Lab Knowledge Base (85+ markers across 8 clinical panels).
+ * Reference intervals reflect general adult US clinical standards (Quest / LabCorp / AHA / ADA / ATA / KDIGO)
+ * and are NOT diagnostic cutoffs. Sex-specific bands refine Hemoglobin, HDL, Uric Acid & Creatinine.
+ */
+
+export type LabPanelName =
+  | "Core Metabolic & Glycemic"
+  | "Lipid & Cardiac Risk"
+  | "CBC & Inflammation"
+  | "Kidney / Renal & Electrolytes"
+  | "Liver Function (CMP / LFT)"
+  | "Thyroid Function"
+  | "Vitamins, Minerals & Iron"
+  | "Urology / PSA & Urinalysis"
+  | "Oncology & Screening Markers"
+  | "Other Detected Tests";
+
+export interface LabCatalogSpec {
+  key: string;
+  label: string;
+  panel: LabPanelName;
+  pattern: string;
+  unit: string;
+  kind: "numeric" | "qualitative";
+  refLow?: number;
+  refHigh?: number;
+  refLowFemale?: number;
+  refHighFemale?: number;
+  refText: string;
+  min?: number;
+  max?: number;
+  /** Optional unit conversion multiplier to canonical US unit */
+  unitFactors?: Record<string, number>;
+  /** Custom value normalizer (e.g. Specific Gravity 1020 -> 1.020) */
+  normalizeValue?: (raw: number, unit: string) => { value: number; note?: string };
+}
+
+export const LAB_PANEL_ORDER: readonly LabPanelName[] = [
+  "Core Metabolic & Glycemic",
+  "Lipid & Cardiac Risk",
+  "CBC & Inflammation",
+  "Kidney / Renal & Electrolytes",
+  "Liver Function (CMP / LFT)",
+  "Thyroid Function",
+  "Vitamins, Minerals & Iron",
+  "Urology / PSA & Urinalysis",
+  "Oncology & Screening Markers",
+  "Other Detected Tests",
+] as const;
+
+export const UNIVERSAL_LAB_CATALOG: LabCatalogSpec[] = [
+  // === 1. CORE METABOLIC, GLYCEMIC & ANTHROPOMETRICS (additional extended markers) ===
+  {
+    key: "random_glucose_mg_dl",
+    label: "Random Blood Glucose",
+    panel: "Core Metabolic & Glycemic",
+    pattern: "(?:random\\s+blood\\s+(?:sugar|glucose)|blood\\s+sugar\\s+random|rbs|random\\s+glucose)",
+    unit: "mg/dL",
+    kind: "numeric",
+    refLow: 70,
+    refHigh: 139,
+    refText: "70–139 mg/dL",
+    min: 20,
+    max: 1000,
+    unitFactors: { "mmol/l": 18.0182, "mg/dl": 1 },
+  },
+  {
+    key: "eag_mg_dl",
+    label: "Estimated Average Glucose (eAG)",
+    panel: "Core Metabolic & Glycemic",
+    pattern: "(?:estimated\\s+average\\s+glucose(?:\\s*\\(eag\\))?|eag|mean\\s+blood\\s+glucose|average\\s+blood\\s+glucose)",
+    unit: "mg/dL",
+    kind: "numeric",
+    refLow: 70,
+    refHigh: 117,
+    refText: "<117 mg/dL (A1c <5.7%)",
+    min: 40,
+    max: 600,
+    unitFactors: { "mmol/l": 18.0182, "mg/dl": 1 },
+  },
+  {
+    key: "fasting_insulin_uiu_ml",
+    label: "Fasting Insulin",
+    panel: "Core Metabolic & Glycemic",
+    pattern: "(?:fasting\\s+insulin|serum\\s+insulin|insulin\\s*\\(?fasting\\)?)",
+    unit: "µIU/mL",
+    kind: "numeric",
+    refLow: 2.6,
+    refHigh: 24.9,
+    refText: "2.6–24.9 µIU/mL",
+    min: 0.1,
+    max: 500,
+  },
+
+  // === 2. LIPID & CARDIOVASCULAR RISK PANEL ===
+  {
+    key: "total_cholesterol_mg_dl",
+    label: "Total Cholesterol",
+    panel: "Lipid & Cardiac Risk",
+    pattern: "(?:total\\s+cholesterol|cholesterol[\\s,]+total)",
+    unit: "mg/dL",
+    kind: "numeric",
+    refLow: 0,
+    refHigh: 199,
+    refText: "<200 mg/dL",
+    min: 40,
+    max: 1000,
+    unitFactors: { "mmol/l": 38.67, "mg/dl": 1 },
+  },
+  {
+    key: "non_hdl_mg_dl",
+    label: "Non-HDL Cholesterol",
+    panel: "Lipid & Cardiac Risk",
+    pattern: "(?:non[\\s-]*hdl(?:\\s+cholesterol)?)",
+    unit: "mg/dL",
+    kind: "numeric",
+    refLow: 0,
+    refHigh: 129,
+    refText: "<130 mg/dL",
+    min: 10,
+    max: 800,
+    unitFactors: { "mmol/l": 38.67, "mg/dl": 1 },
+  },
+  {
+    key: "vldl_mg_dl",
+    label: "VLDL Cholesterol",
+    panel: "Lipid & Cardiac Risk",
+    pattern: "(?:vldl(?:\\s+cholesterol)?)",
+    unit: "mg/dL",
+    kind: "numeric",
+    refLow: 5,
+    refHigh: 30,
+    refText: "<30 mg/dL",
+    min: 1,
+    max: 400,
+    unitFactors: { "mmol/l": 38.67, "mg/dl": 1 },
+  },
+  {
+    key: "tc_hdl_ratio",
+    label: "Total Chol / HDL Ratio",
+    panel: "Lipid & Cardiac Risk",
+    pattern: "(?:(?:total\\s+)?chol(?:esterol)?\\s*\\/\\s*hdl(?:\\s+ratio)?|tc\\s*\\/\\s*hdl)",
+    unit: "ratio",
+    kind: "numeric",
+    refLow: 0,
+    refHigh: 4.9,
+    refText: "<5.0",
+    min: 0.5,
+    max: 30,
+  },
+  {
+    key: "ldl_hdl_ratio",
+    label: "LDL / HDL Ratio",
+    panel: "Lipid & Cardiac Risk",
+    pattern: "(?:ldl\\s*\\/\\s*hdl(?:\\s+ratio)?)",
+    unit: "ratio",
+    kind: "numeric",
+    refLow: 0,
+    refHigh: 3.5,
+    refText: "<3.5",
+    min: 0.1,
+    max: 25,
+  },
+  {
+    key: "hdl_ldl_ratio",
+    label: "HDL / LDL Ratio",
+    panel: "Lipid & Cardiac Risk",
+    pattern: "(?:hdl\\s*\\/\\s*ldl(?:\\s+ratio)?)",
+    unit: "ratio",
+    kind: "numeric",
+    refLow: 0.3,
+    refHigh: 2.0,
+    refText: ">0.30",
+    min: 0.01,
+    max: 10,
+  },
+  {
+    key: "hs_crp_mg_l",
+    label: "hs-CRP (High-Sensitivity CRP)",
+    panel: "Lipid & Cardiac Risk",
+    pattern: "(?:hs[\\s-]*crp|high[\\s-]*sensitivity\\s+(?:c[\\s-]*reactive\\s+protein|crp)|c[\\s-]*reactive\\s+protein[\\s,]*cardiac|c[\\s-]*reactive\\s+protein|\\bcrp\\b)",
+    unit: "mg/L",
+    kind: "numeric",
+    refLow: 0,
+    refHigh: 3.0,
+    refText: "<1.0 Low · 1.0–3.0 Avg · >3.0 High",
+    min: 0.01,
+    max: 500,
+  },
+  {
+    key: "lpa_mg_dl",
+    label: "Lipoprotein(a)",
+    panel: "Lipid & Cardiac Risk",
+    pattern: "(?:lipoprotein\\s*\\(?a\\)?|lp\\s*\\(?a\\)?)",
+    unit: "mg/dL",
+    kind: "numeric",
+    refLow: 0,
+    refHigh: 30,
+    refText: "<30 mg/dL",
+    min: 0,
+    max: 500,
+  },
+  {
+    key: "apob_mg_dl",
+    label: "Apolipoprotein B (ApoB)",
+    panel: "Lipid & Cardiac Risk",
+    pattern: "(?:apolipoprotein\\s*b|apo[\\s-]*b)",
+    unit: "mg/dL",
+    kind: "numeric",
+    refLow: 0,
+    refHigh: 90,
+    refText: "<90 mg/dL",
+    min: 10,
+    max: 400,
+  },
+
+  // === 3. COMPLETE BLOOD COUNT (CBC) & INFLAMMATION (ESR) ===
+  {
+    key: "hemoglobin_g_dl",
+    label: "Hemoglobin (Hb)",
+    panel: "CBC & Inflammation",
+    pattern: "(?:ha?emoglobin(?:\\s*\\(\\s*hb\\s*\\))?|\\bhgb\\b|\\bhb\\b)",
+    unit: "g/dL",
+    kind: "numeric",
+    refLow: 13.0,
+    refHigh: 17.7,
+    refLowFemale: 11.6,
+    refHighFemale: 15.9,
+    refText: "M: 13.0–17.7 · F: 11.6–15.9 g/dL",
+    min: 2,
+    max: 28,
+    unitFactors: { "g/dl": 1, "gm/dl": 1, "gm%": 1, "g%": 1, "g/l": 0.1 },
+  },
+  {
+    key: "rbc_m_ul",
+    label: "RBC Count",
+    panel: "CBC & Inflammation",
+    pattern: "(?:total\\s+rbc(?:\\s+count)?|red\\s+blood\\s+(?:cell|corpuscle)\\s+count|erythroct?yes?|\\brbc(?:\\s+count)?\\b)",
+    unit: "M/µL",
+    kind: "numeric",
+    refLow: 4.14,
+    refHigh: 5.8,
+    refLowFemale: 3.77,
+    refHighFemale: 5.28,
+    refText: "4.14–5.80 M/µL",
+    min: 1,
+    max: 12,
+  },
+  {
+    key: "hematocrit_pct",
+    label: "Hematocrit (HCT / PCV)",
+    panel: "CBC & Inflammation",
+    pattern: "(?:ha?ematocrit(?:\\s*\\(\\s*(?:hct|pcv)\\s*\\))?|packed\\s+cell\\s+volume(?:\\s*\\(pcv\\))?|\\bpcv\\b|\\bhct\\b)",
+    unit: "%",
+    kind: "numeric",
+    refLow: 37.5,
+    refHigh: 51.0,
+    refLowFemale: 34.0,
+    refHighFemale: 46.6,
+    refText: "37.5–51.0%",
+    min: 10,
+    max: 75,
+  },
+  {
+    key: "mcv_fl",
+    label: "MCV",
+    panel: "CBC & Inflammation",
+    pattern: "(?:mean\\s+corpuscular\\s+volume|\\bmcv\\b)",
+    unit: "fL",
+    kind: "numeric",
+    refLow: 79,
+    refHigh: 97,
+    refText: "79–97 fL",
+    min: 40,
+    max: 140,
+  },
+  {
+    key: "mch_pg",
+    label: "MCH",
+    panel: "CBC & Inflammation",
+    pattern: "(?:mean\\s+corpuscular\\s+ha?emoglobin(?!\\s+conc)|\\bmch\\b)",
+    unit: "pg",
+    kind: "numeric",
+    refLow: 26.6,
+    refHigh: 33.0,
+    refText: "26.6–33.0 pg",
+    min: 10,
+    max: 60,
+  },
+  {
+    key: "mchc_g_dl",
+    label: "MCHC",
+    panel: "CBC & Inflammation",
+    pattern: "(?:mean\\s+corpuscular\\s+ha?emoglobin\\s+conc(?:entration)?|\\bmchc\\b)",
+    unit: "g/dL",
+    kind: "numeric",
+    refLow: 31.5,
+    refHigh: 35.7,
+    refText: "31.5–35.7 g/dL",
+    min: 20,
+    max: 45,
+  },
+  {
+    key: "rdw_cv_pct",
+    label: "RDW-CV",
+    panel: "CBC & Inflammation",
+    pattern: "(?:rdw[\\s-]*cv|\\brdw\\b(?!\\s*-?\\s*sd))",
+    unit: "%",
+    kind: "numeric",
+    refLow: 11.6,
+    refHigh: 15.0,
+    refText: "11.6–15.0%",
+    min: 8,
+    max: 35,
+  },
+  {
+    key: "rdw_sd_fl",
+    label: "RDW-SD",
+    panel: "CBC & Inflammation",
+    pattern: "(?:rdw[\\s-]*sd)",
+    unit: "fL",
+    kind: "numeric",
+    refLow: 35.1,
+    refHigh: 46.3,
+    refText: "35.1–46.3 fL",
+    min: 20,
+    max: 90,
+  },
+  {
+    key: "wbc_k_ul",
+    label: "WBC Count (TLC)",
+    panel: "CBC & Inflammation",
+    pattern: "(?:total\\s+leu[ck]ocyte\\s+count(?:\\s*\\(tlc\\))?|total\\s+wbc(?:\\s+count)?|white\\s+blood\\s+cell(?:s|\\s+count)?|\\bwbc(?:\\s+count)?\\b|\\btlc\\b)",
+    unit: "K/µL",
+    kind: "numeric",
+    refLow: 3.4,
+    refHigh: 10.8,
+    refText: "3.4–10.8 K/µL",
+    min: 0.2,
+    max: 300,
+    normalizeValue: (raw, unit) => {
+      const u = unit.toLowerCase().replace(/[\s.]/g, "");
+      if (u.includes("/cmm") || u.includes("/cumm") || u.includes("/ul") || u.includes("cells")) {
+        if (raw > 200) return { value: Math.round((raw / 1000) * 100) / 100, note: `WBC converted from ${raw} /c.mm to ${(raw / 1000).toFixed(2)} K/µL` };
+      }
+      if (raw > 500) return { value: Math.round((raw / 1000) * 100) / 100, note: `WBC converted from ${raw} /c.mm to ${(raw / 1000).toFixed(2)} K/µL` };
+      return { value: raw };
+    },
+  },
+  {
+    key: "platelets_k_ul",
+    label: "Platelet Count",
+    panel: "CBC & Inflammation",
+    pattern: "(?:platelet\\s+count|platelets?|\\bplt\\b)",
+    unit: "K/µL",
+    kind: "numeric",
+    refLow: 150,
+    refHigh: 450,
+    refText: "150–450 K/µL",
+    min: 5,
+    max: 2000,
+    normalizeValue: (raw, unit) => {
+      const u = unit.toLowerCase().replace(/[\s.]/g, "");
+      if (u.includes("lakh") || u.includes("lac")) {
+        return { value: Math.round(raw * 100 * 10) / 10, note: `Platelet count converted from ${raw} Lakhs/cu.mm to ${Math.round(raw * 100)} K/µL` };
+      }
+      if (raw > 2500) {
+        return { value: Math.round(raw / 1000), note: `Platelet count converted from ${raw} /µL to ${Math.round(raw / 1000)} K/µL` };
+      }
+      return { value: raw };
+    },
+  },
+  {
+    key: "mpv_fl",
+    label: "MPV (Mean Platelet Volume)",
+    panel: "CBC & Inflammation",
+    pattern: "(?:mean\\s+platelet\\s+volume|\\bmpv\\b)",
+    unit: "fL",
+    kind: "numeric",
+    refLow: 7.5,
+    refHigh: 12.5,
+    refText: "7.5–12.5 fL",
+    min: 3,
+    max: 25,
+  },
+  {
+    key: "pct_pct",
+    label: "Plateletcrit (PCT)",
+    panel: "CBC & Inflammation",
+    pattern: "(?:plateletcrit|\\bpct\\b)",
+    unit: "%",
+    kind: "numeric",
+    refLow: 0.1,
+    refHigh: 0.5,
+    refText: "0.10–0.50%",
+    min: 0.01,
+    max: 2,
+  },
+  {
+    key: "pdw_fl",
+    label: "PDW",
+    panel: "CBC & Inflammation",
+    pattern: "(?:platelet\\s+distribution\\s+width|\\bpdw\\b)",
+    unit: "fL",
+    kind: "numeric",
+    refLow: 9,
+    refHigh: 17,
+    refText: "9–17 fL",
+    min: 4,
+    max: 40,
+  },
+  {
+    key: "plcr_pct",
+    label: "P-LCR",
+    panel: "CBC & Inflammation",
+    pattern: "(?:p[\\s-]*lcr|platelet\\s+large\\s+cell\\s+ratio)",
+    unit: "%",
+    kind: "numeric",
+    refLow: 11,
+    refHigh: 45,
+    refText: "11–45%",
+    min: 1,
+    max: 80,
+  },
+  {
+    key: "mentzer_index",
+    label: "Mentzer Index",
+    panel: "CBC & Inflammation",
+    pattern: "(?:mentzer\\s+index)",
+    unit: "index",
+    kind: "numeric",
+    refLow: 13,
+    refHigh: 30,
+    refText: ">13 (typical)",
+    min: 1,
+    max: 100,
+  },
+  {
+    key: "esr_mm_hr",
+    label: "ESR (Sedimentation Rate)",
+    panel: "CBC & Inflammation",
+    pattern: "(?:erythrocyte\\s+sedimentation\\s+rate|\\besr\\b)",
+    unit: "mm/hr",
+    kind: "numeric",
+    refLow: 0,
+    refHigh: 15,
+    refHighFemale: 20,
+    refText: "M: 0–15 · F: 0–20 mm/hr",
+    min: 0,
+    max: 200,
+  },
+  { key: "neutrophils_pct", label: "Neutrophils %", panel: "CBC & Inflammation", pattern: "(?:neutrophils?|polymorphs?)(?!\\s*abs)", unit: "%", kind: "numeric", refLow: 40, refHigh: 74, refText: "40–74%", min: 0, max: 100 },
+  { key: "lymphocytes_pct", label: "Lymphocytes %", panel: "CBC & Inflammation", pattern: "(?:lymphocytes?)(?!\\s*abs)", unit: "%", kind: "numeric", refLow: 14, refHigh: 46, refText: "14–46%", min: 0, max: 100 },
+  { key: "monocytes_pct", label: "Monocytes %", panel: "CBC & Inflammation", pattern: "(?:monocytes?)(?!\\s*abs)", unit: "%", kind: "numeric", refLow: 4, refHigh: 12, refText: "4–12%", min: 0, max: 100 },
+  { key: "eosinophils_pct", label: "Eosinophils %", panel: "CBC & Inflammation", pattern: "(?:eosinophils?)(?!\\s*abs)", unit: "%", kind: "numeric", refLow: 0, refHigh: 6, refText: "0–6%", min: 0, max: 100 },
+  { key: "basophils_pct", label: "Basophils %", panel: "CBC & Inflammation", pattern: "(?:basophils?)(?!\\s*abs)", unit: "%", kind: "numeric", refLow: 0, refHigh: 2, refText: "0–2%", min: 0, max: 100 },
+  { key: "anc_k_ul", label: "Absolute Neutrophil Count (ANC)", panel: "CBC & Inflammation", pattern: "(?:absolute\\s+neutrophil(?:\\s+count)?|\\banc\\b)", unit: "K/µL", kind: "numeric", refLow: 1.4, refHigh: 7.0, refText: "1.4–7.0 K/µL", min: 0, max: 200 },
+  { key: "alc_k_ul", label: "Absolute Lymphocyte Count (ALC)", panel: "CBC & Inflammation", pattern: "(?:absolute\\s+lymphocyte(?:\\s+count)?|\\balc\\b)", unit: "K/µL", kind: "numeric", refLow: 0.7, refHigh: 3.1, refText: "0.7–3.1 K/µL", min: 0, max: 200 },
+  { key: "amc_k_ul", label: "Absolute Monocyte Count (AMC)", panel: "CBC & Inflammation", pattern: "(?:absolute\\s+monocyte(?:\\s+count)?|\\bamc\\b)", unit: "K/µL", kind: "numeric", refLow: 0.1, refHigh: 0.9, refText: "0.1–0.9 K/µL", min: 0, max: 50 },
+  { key: "aec_k_ul", label: "Absolute Eosinophil Count (AEC)", panel: "CBC & Inflammation", pattern: "(?:absolute\\s+eosinophil(?:\\s+count)?|\\baec\\b)", unit: "K/µL", kind: "numeric", refLow: 0.0, refHigh: 0.4, refText: "0.0–0.4 K/µL", min: 0, max: 50 },
+  { key: "abc_k_ul", label: "Absolute Basophil Count (ABC)", panel: "CBC & Inflammation", pattern: "(?:absolute\\s+basophil(?:\\s+count)?|\\babc\\b)", unit: "K/µL", kind: "numeric", refLow: 0.0, refHigh: 0.2, refText: "0.0–0.2 K/µL", min: 0, max: 20 },
+
+  // === 4. KIDNEY / RENAL PANEL & ELECTROLYTES ===
+  {
+    key: "creatinine_mg_dl",
+    label: "Serum Creatinine",
+    panel: "Kidney / Renal & Electrolytes",
+    pattern: "(?:serum\\s+creatinine|\\bcreatinine\\b(?!\\s*(?:clearance|kinase|ratio)))",
+    unit: "mg/dL",
+    kind: "numeric",
+    refLow: 0.76,
+    refHigh: 1.27,
+    refLowFemale: 0.57,
+    refHighFemale: 1.0,
+    refText: "M: 0.76–1.27 · F: 0.57–1.00 mg/dL",
+    min: 0.1,
+    max: 30,
+  },
+  {
+    key: "egfr_ml_min",
+    label: "eGFR (CKD-EPI 2021)",
+    panel: "Kidney / Renal & Electrolytes",
+    pattern: "(?:egfr|estimated\\s+glomerular\\s+filtration\\s+rate|\\bgfr\\b)",
+    unit: "mL/min/1.73m²",
+    kind: "numeric",
+    refLow: 60,
+    refHigh: 150,
+    refText: "≥60 mL/min/1.73m²",
+    min: 1,
+    max: 200,
+  },
+  {
+    key: "bun_mg_dl",
+    label: "BUN (Blood Urea Nitrogen)",
+    panel: "Kidney / Renal & Electrolytes",
+    pattern: "(?:blood\\s+urea\\s+nitrogen|\\bbun\\b(?!\\s*\\/\\s*creat))",
+    unit: "mg/dL",
+    kind: "numeric",
+    refLow: 6,
+    refHigh: 24,
+    refText: "6–24 mg/dL",
+    min: 1,
+    max: 250,
+  },
+  {
+    key: "blood_urea_mg_dl",
+    label: "Blood Urea",
+    panel: "Kidney / Renal & Electrolytes",
+    pattern: "(?:blood\\s+urea(?!\\s+(?:nitrogen|ratio|\\/))|\\burea\\b(?!\\s*\\/))",
+    unit: "mg/dL",
+    kind: "numeric",
+    refLow: 13,
+    refHigh: 45,
+    refText: "13–45 mg/dL (≈ BUN × 2.14)",
+    min: 2,
+    max: 400,
+  },
+  {
+    key: "bun_creat_ratio",
+    label: "BUN / Creatinine Ratio",
+    panel: "Kidney / Renal & Electrolytes",
+    pattern: "(?:bun\\s*\\/\\s*creat(?:inine)?(?:\\s+ratio)?)",
+    unit: "ratio",
+    kind: "numeric",
+    refLow: 9,
+    refHigh: 20,
+    refText: "9–20",
+    min: 1,
+    max: 150,
+  },
+  {
+    key: "urea_creat_ratio",
+    label: "Urea / Creatinine Ratio",
+    panel: "Kidney / Renal & Electrolytes",
+    pattern: "(?:urea\\s*\\/\\s*creat(?:inine)?(?:\\s+ratio)?)",
+    unit: "ratio",
+    kind: "numeric",
+    refLow: 20,
+    refHigh: 45,
+    refText: "20–45",
+    min: 1,
+    max: 200,
+  },
+  {
+    key: "uric_acid_mg_dl",
+    label: "Uric Acid",
+    panel: "Kidney / Renal & Electrolytes",
+    pattern: "(?:serum\\s+uric\\s+acid|uric\\s+acid)",
+    unit: "mg/dL",
+    kind: "numeric",
+    refLow: 3.5,
+    refHigh: 7.2,
+    refLowFemale: 2.6,
+    refHighFemale: 6.0,
+    refText: "M: 3.5–7.2 · F: 2.6–6.0 mg/dL",
+    min: 0.5,
+    max: 25,
+  },
+  {
+    key: "calcium_mg_dl",
+    label: "Calcium",
+    panel: "Kidney / Renal & Electrolytes",
+    pattern: "(?:serum\\s+calcium|\\bcalcium\\b(?!\\s+score))",
+    unit: "mg/dL",
+    kind: "numeric",
+    refLow: 8.7,
+    refHigh: 10.2,
+    refText: "8.7–10.2 mg/dL",
+    min: 3,
+    max: 20,
+  },
+  {
+    key: "phosphorus_mg_dl",
+    label: "Phosphorus",
+    panel: "Kidney / Renal & Electrolytes",
+    pattern: "(?:phosphorus|phosphate)",
+    unit: "mg/dL",
+    kind: "numeric",
+    refLow: 2.5,
+    refHigh: 4.5,
+    refText: "2.5–4.5 mg/dL",
+    min: 0.5,
+    max: 15,
+  },
+  {
+    key: "chloride_mmol_l",
+    label: "Chloride",
+    panel: "Kidney / Renal & Electrolytes",
+    pattern: "(?:serum\\s+chloride|\\bchloride\\b)",
+    unit: "mmol/L",
+    kind: "numeric",
+    refLow: 96,
+    refHigh: 106,
+    refText: "96–106 mmol/L",
+    min: 50,
+    max: 150,
+  },
+  {
+    key: "co2_mmol_l",
+    label: "CO2 / Bicarbonate",
+    panel: "Kidney / Renal & Electrolytes",
+    pattern: "(?:carbon\\s+dioxide|bicarbonate|\\bco2\\b|\\bhco3\\b)",
+    unit: "mmol/L",
+    kind: "numeric",
+    refLow: 20,
+    refHigh: 29,
+    refText: "20–29 mmol/L",
+    min: 5,
+    max: 60,
+  },
+  {
+    key: "anion_gap",
+    label: "Anion Gap",
+    panel: "Kidney / Renal & Electrolytes",
+    pattern: "(?:anion\\s+gap)",
+    unit: "mmol/L",
+    kind: "numeric",
+    refLow: 8,
+    refHigh: 16,
+    refText: "8–16 mmol/L",
+    min: 0,
+    max: 50,
+  },
+
+  // === 5. LIVER FUNCTION PANEL (CMP / LFT) ===
+  { key: "total_bilirubin_mg_dl", label: "Total Bilirubin", panel: "Liver Function (CMP / LFT)", pattern: "(?:total\\s+bilirubin|bilirubin[\\s,]+total)", unit: "mg/dL", kind: "numeric", refLow: 0.0, refHigh: 1.2, refText: "0.0–1.2 mg/dL", min: 0, max: 40 },
+  { key: "direct_bilirubin_mg_dl", label: "Direct Bilirubin", panel: "Liver Function (CMP / LFT)", pattern: "(?:direct\\s+bilirubin|bilirubin[\\s,]+direct)", unit: "mg/dL", kind: "numeric", refLow: 0.0, refHigh: 0.4, refText: "0.0–0.4 mg/dL", min: 0, max: 30 },
+  { key: "indirect_bilirubin_mg_dl", label: "Indirect Bilirubin", panel: "Liver Function (CMP / LFT)", pattern: "(?:indirect\\s+bilirubin|bilirubin[\\s,]+indirect)", unit: "mg/dL", kind: "numeric", refLow: 0.1, refHigh: 1.0, refText: "0.1–1.0 mg/dL", min: 0, max: 30 },
+  { key: "ast_u_l", label: "AST (SGOT)", panel: "Liver Function (CMP / LFT)", pattern: "(?:\\bast\\b|\\bsgot\\b|aspartate\\s+aminotransferase)", unit: "U/L", kind: "numeric", refLow: 0, refHigh: 40, refText: "0–40 U/L", min: 1, max: 5000 },
+  { key: "alt_u_l", label: "ALT (SGPT)", panel: "Liver Function (CMP / LFT)", pattern: "(?:\\balt\\b|\\bsgpt\\b|alanine\\s+aminotransferase)", unit: "U/L", kind: "numeric", refLow: 0, refHigh: 44, refText: "0–44 U/L", min: 1, max: 5000 },
+  { key: "ast_alt_ratio", label: "AST / ALT Ratio", panel: "Liver Function (CMP / LFT)", pattern: "(?:ast\\s*\\/\\s*alt(?:\\s+ratio)?|sgot\\s*\\/\\s*sgpt)", unit: "ratio", kind: "numeric", refLow: 0.5, refHigh: 2.0, refText: "0.5–2.0", min: 0.05, max: 20 },
+  { key: "alp_u_l", label: "Alkaline Phosphatase (ALP)", panel: "Liver Function (CMP / LFT)", pattern: "(?:alkaline\\s+phosphatase|\\balp\\b)", unit: "U/L", kind: "numeric", refLow: 44, refHigh: 121, refText: "44–121 U/L", min: 5, max: 3000 },
+  { key: "ggt_u_l", label: "GGT (Gamma-GT)", panel: "Liver Function (CMP / LFT)", pattern: "(?:gamma[\\s-]*glutamyl\\s+transferase|gamma[\\s-]*gt|\\bggt\\b)", unit: "U/L", kind: "numeric", refLow: 0, refHigh: 65, refText: "0–65 U/L", min: 1, max: 3000 },
+  { key: "total_protein_g_dl", label: "Total Protein", panel: "Liver Function (CMP / LFT)", pattern: "(?:total\\s+protein|protein[\\s,]+total)", unit: "g/dL", kind: "numeric", refLow: 6.0, refHigh: 8.5, refText: "6.0–8.5 g/dL", min: 1, max: 15 },
+  { key: "albumin_g_dl", label: "Albumin (Serum)", panel: "Liver Function (CMP / LFT)", pattern: "(?:serum\\s+albumin|\\balbumin\\b(?!\\s*(?:\\/|urine)))", unit: "g/dL", kind: "numeric", refLow: 3.5, refHigh: 5.5, refText: "3.5–5.5 g/dL", min: 0.5, max: 10 },
+  { key: "globulin_g_dl", label: "Globulin", panel: "Liver Function (CMP / LFT)", pattern: "(?:\\bglobulin\\b)", unit: "g/dL", kind: "numeric", refLow: 1.5, refHigh: 4.5, refText: "1.5–4.5 g/dL", min: 0.5, max: 12 },
+  { key: "ag_ratio", label: "Albumin / Globulin Ratio", panel: "Liver Function (CMP / LFT)", pattern: "(?:a\\s*\\/\\s*g\\s+ratio|albumin\\s*\\/\\s*globulin(?:\\s+ratio)?)", unit: "ratio", kind: "numeric", refLow: 1.2, refHigh: 2.2, refText: "1.2–2.2", min: 0.1, max: 10 },
+
+  // === 6. THYROID FUNCTION PANEL ===
+  {
+    key: "tsh_miu_l",
+    label: "TSH (Ultrasensitive / 3rd Gen)",
+    panel: "Thyroid Function",
+    pattern: "(?:thyroid\\s+stimulating\\s+hormone|\\btsh\\b(?:\\s+ultrasensitive|\\s+3rd\\s+gen)?)",
+    unit: "mIU/L",
+    kind: "numeric",
+    refLow: 0.4,
+    refHigh: 4.5,
+    refText: "0.40–4.50 mIU/L",
+    min: 0.005,
+    max: 200,
+  },
+  {
+    key: "total_t3_ng_dl",
+    label: "Total T3",
+    panel: "Thyroid Function",
+    pattern: "(?:total\\s+t3|t3\\s*\\(\\s*total[^)]*\\)|triiodothyronine(?:\\s+total)?|\\bt3\\b(?!\\s*(?:free|uptake)))",
+    unit: "ng/dL",
+    kind: "numeric",
+    refLow: 71,
+    refHigh: 180,
+    refText: "71–180 ng/dL",
+    min: 5,
+    max: 1500,
+    normalizeValue: (raw, unit) => {
+      const u = unit.toLowerCase().replace(/\s+/g, "");
+      if (u === "ng/ml") {
+        return { value: Math.round(raw * 100 * 10) / 10, note: `Total T3 converted from ${raw} ng/mL to ${(raw * 100).toFixed(1)} ng/dL` };
+      }
+      return { value: raw };
+    },
+  },
+  {
+    key: "free_t3_pg_ml",
+    label: "Free T3",
+    panel: "Thyroid Function",
+    pattern: "(?:free\\s+t3|\\bft3\\b)",
+    unit: "pg/mL",
+    kind: "numeric",
+    refLow: 2.0,
+    refHigh: 4.4,
+    refText: "2.0–4.4 pg/mL",
+    min: 0.2,
+    max: 50,
+  },
+  {
+    key: "total_t4_ug_dl",
+    label: "Total T4",
+    panel: "Thyroid Function",
+    pattern: "(?:totaln?\\s+thyroxine|total\\s+t4|t4\\s*\\(\\s*total[^)]*\\)|\\bthyroxine\\s+total|\\bt4\\b(?!\\s*free))",
+    unit: "µg/dL",
+    kind: "numeric",
+    refLow: 4.5,
+    refHigh: 12.0,
+    refText: "4.5–12.0 µg/dL",
+    min: 0.5,
+    max: 50,
+  },
+  {
+    key: "free_t4_ng_dl",
+    label: "Free T4",
+    panel: "Thyroid Function",
+    pattern: "(?:free\\s+(?:t4|thyroxine)|\\bft4\\b)",
+    unit: "ng/dL",
+    kind: "numeric",
+    refLow: 0.82,
+    refHigh: 1.77,
+    refText: "0.82–1.77 ng/dL",
+    min: 0.1,
+    max: 15,
+  },
+  {
+    key: "anti_tpo_iu_ml",
+    label: "Anti-TPO Antibody",
+    panel: "Thyroid Function",
+    pattern: "(?:anti[\\s-]*tpo|thyroid\\s+peroxidase\\s+antibod(?:y|ies))",
+    unit: "IU/mL",
+    kind: "numeric",
+    refLow: 0,
+    refHigh: 34,
+    refText: "<34 IU/mL",
+    min: 0,
+    max: 5000,
+  },
+
+  // === 7. VITAMINS, MINERALS & IRON STUDIES ===
+  { key: "vitamin_d_ng_ml", label: "Vitamin D, 25-Hydroxy", panel: "Vitamins, Minerals & Iron", pattern: "(?:vitamin\\s*d[\\s,]*(?:25[\\s-]*hydroxy|25[\\s-]*oh|total)?|25[\\s-]*oh[\\s-]*vitamin\\s*d|\\bvit\\.?\\s*d\\b)", unit: "ng/mL", kind: "numeric", refLow: 30, refHigh: 100, refText: "<20 Deficient · 20–29 Insuff · 30–100 Sufficient", min: 1, max: 250 },
+  { key: "vitamin_b12_pg_ml", label: "Vitamin B12", panel: "Vitamins, Minerals & Iron", pattern: "(?:vitamin\\s*b[\\s-]*12|\\bvit\\.?\\s*b12\\b|cobalamin)", unit: "pg/mL", kind: "numeric", refLow: 200, refHigh: 900, refText: "200–900 pg/mL", min: 20, max: 5000 },
+  { key: "folate_ng_ml", label: "Folate (Folic Acid)", panel: "Vitamins, Minerals & Iron", pattern: "(?:\\bfolate\\b|folic\\s+acid)", unit: "ng/mL", kind: "numeric", refLow: 3.0, refHigh: 20.0, refText: ">3.0 ng/mL", min: 0.2, max: 100 },
+  { key: "ferritin_ng_ml", label: "Ferritin", panel: "Vitamins, Minerals & Iron", pattern: "(?:\\bferritin\\b)", unit: "ng/mL", kind: "numeric", refLow: 30, refHigh: 400, refLowFemale: 15, refHighFemale: 150, refText: "M: 30–400 · F: 15–150 ng/mL", min: 1, max: 5000 },
+  { key: "serum_iron_ug_dl", label: "Serum Iron", panel: "Vitamins, Minerals & Iron", pattern: "(?:serum\\s+iron|\\biron\\b(?!\\s+(?:binding|sat)))", unit: "µg/dL", kind: "numeric", refLow: 38, refHigh: 169, refText: "38–169 µg/dL", min: 5, max: 600 },
+  { key: "tibc_ug_dl", label: "TIBC", panel: "Vitamins, Minerals & Iron", pattern: "(?:total\\s+iron\\s+binding\\s+capacity|\\btibc\\b)", unit: "µg/dL", kind: "numeric", refLow: 250, refHigh: 450, refText: "250–450 µg/dL", min: 50, max: 900 },
+  { key: "tsat_pct", label: "Transferrin Saturation", panel: "Vitamins, Minerals & Iron", pattern: "(?:transferrin\\s+saturation|iron\\s+saturation|\\btsat\\b)", unit: "%", kind: "numeric", refLow: 15, refHigh: 55, refText: "15–55%", min: 1, max: 100 },
+  { key: "magnesium_mg_dl", label: "Magnesium", panel: "Vitamins, Minerals & Iron", pattern: "(?:serum\\s+magnesium|\\bmagnesium\\b)", unit: "mg/dL", kind: "numeric", refLow: 1.6, refHigh: 2.3, refText: "1.6–2.3 mg/dL", min: 0.2, max: 10 },
+
+  // === 8. UROLOGY / PSA & URINALYSIS (NUMERIC + QUALITATIVE) ===
+  {
+    key: "psa_ng_ml",
+    label: "PSA (Prostate-Specific Antigen)",
+    panel: "Urology / PSA & Urinalysis",
+    pattern: "(?:prostate[\\s-]*specific\\s+antigen|\\bpsa\\b(?!\\s+free))",
+    unit: "ng/mL",
+    kind: "numeric",
+    refLow: 0,
+    refHigh: 4.0,
+    refText: "0.0–4.0 ng/mL",
+    min: 0,
+    max: 500,
+    normalizeValue: (raw, unit) => {
+      const u = unit.toLowerCase().replace(/\s+/g, "");
+      if (u === "ng/dl") return { value: Math.round((raw / 100) * 1000) / 1000, note: `PSA converted from ${raw} ng/dL to ${(raw / 100).toFixed(3)} ng/mL` };
+      return { value: raw };
+    },
+  },
+  {
+    key: "free_psa_ng_ml",
+    label: "Free PSA",
+    panel: "Urology / PSA & Urinalysis",
+    pattern: "(?:free\\s+psa)",
+    unit: "ng/mL",
+    kind: "numeric",
+    refLow: 0,
+    refHigh: 4.0,
+    refText: "Interpret with Total PSA",
+    min: 0,
+    max: 100,
+  },
+  {
+    key: "urine_specific_gravity",
+    label: "Urine Specific Gravity",
+    panel: "Urology / PSA & Urinalysis",
+    pattern: "(?:specific\\s+gravity|\\bsp\\.?\\s*gr\\.?)",
+    unit: "",
+    kind: "numeric",
+    refLow: 1.005,
+    refHigh: 1.03,
+    refText: "1.005–1.030",
+    min: 0.99,
+    max: 1.1,
+    normalizeValue: (raw) => {
+      if (raw >= 1000 && raw <= 1060) {
+        const norm = Math.round((raw / 1000) * 1000) / 1000;
+        return { value: norm, note: `Specific Gravity normalized from ${raw} to ${norm.toFixed(3)}` };
+      }
+      return { value: raw };
+    },
+  },
+  {
+    key: "urine_ph",
+    label: "Urine pH / Reaction",
+    panel: "Urology / PSA & Urinalysis",
+    pattern: "(?:urine\\s+ph|reaction\\s*\\(ph\\)|\\bph\\b|\\breaction\\b)",
+    unit: "",
+    kind: "numeric",
+    refLow: 5.0,
+    refHigh: 8.0,
+    refText: "5.0–8.0",
+    min: 3.5,
+    max: 10.0,
+  },
+  { key: "urine_color", label: "Urine Color", panel: "Urology / PSA & Urinalysis", pattern: "(?:urine\\s+colou?r|\\bcolou?r\\b)", unit: "", kind: "qualitative", refText: "Pale Yellow / Straw" },
+  { key: "urine_appearance", label: "Urine Clarity / Appearance", panel: "Urology / PSA & Urinalysis", pattern: "(?:urine\\s+)?(?:appearance|clarity)", unit: "", kind: "qualitative", refText: "Clear" },
+  { key: "urine_protein", label: "Urine Protein / Albumin", panel: "Urology / PSA & Urinalysis", pattern: "(?:urine\\s+(?:protein|albumin)|(?:protein|albumin)\\s*\\(urine\\)|^albumin$|^protein$)", unit: "", kind: "qualitative", refText: "Negative / Nil" },
+  { key: "urine_glucose", label: "Urine Glucose / Sugar", panel: "Urology / PSA & Urinalysis", pattern: "(?:urine\\s+(?:glucose|sugar)|^sugar$)", unit: "", kind: "qualitative", refText: "Negative / Nil" },
+  { key: "urine_ketones", label: "Urine Ketones", panel: "Urology / PSA & Urinalysis", pattern: "(?:urine\\s+)?(?:ketones?|acetone)", unit: "", kind: "qualitative", refText: "Negative / Nil" },
+  { key: "urine_blood", label: "Urine Blood / Occult Blood", panel: "Urology / PSA & Urinalysis", pattern: "(?:urine\\s+blood|occult\\s+blood)", unit: "", kind: "qualitative", refText: "Negative / Nil" },
+  { key: "urine_leukocyte_esterase", label: "Leukocyte Esterase", panel: "Urology / PSA & Urinalysis", pattern: "(?:leukocyte\\s+esterase|leucocyte\\s+esterase)", unit: "", kind: "qualitative", refText: "Negative" },
+  { key: "urine_nitrite", label: "Urine Nitrite", panel: "Urology / PSA & Urinalysis", pattern: "(?:urine\\s+)?nitrites?", unit: "", kind: "qualitative", refText: "Negative" },
+  { key: "urine_bilirubin", label: "Urine Bilirubin", panel: "Urology / PSA & Urinalysis", pattern: "(?:urine\\s+bilirubin)", unit: "", kind: "qualitative", refText: "Negative" },
+  { key: "urine_urobilinogen", label: "Urobilinogen", panel: "Urology / PSA & Urinalysis", pattern: "(?:urobilinogen)", unit: "", kind: "qualitative", refText: "Normal (0.2–1.0)" },
+  { key: "urine_pus_cells", label: "Microscopic WBC / Pus Cells", panel: "Urology / PSA & Urinalysis", pattern: "(?:pus\\s+cells?|urine\\s+wbc)", unit: "/hpf", kind: "qualitative", refText: "0–5 /hpf" },
+  { key: "urine_rbc", label: "Microscopic RBCs", panel: "Urology / PSA & Urinalysis", pattern: "(?:microscopic\\s+rbc|urine\\s+rbc|rbc\\s*\\/\\s*hpf)", unit: "/hpf", kind: "qualitative", refText: "0–2 /hpf" },
+  { key: "urine_epithelial", label: "Epithelial Cells", panel: "Urology / PSA & Urinalysis", pattern: "(?:epithelial\\s+cells?)", unit: "/hpf", kind: "qualitative", refText: "0–5 /hpf" },
+  { key: "urine_crystals", label: "Urine Crystals", panel: "Urology / PSA & Urinalysis", pattern: "(?:crystals?)", unit: "", kind: "qualitative", refText: "Absent / None" },
+  { key: "urine_casts", label: "Urine Casts", panel: "Urology / PSA & Urinalysis", pattern: "(?:casts?)", unit: "", kind: "qualitative", refText: "Absent / None" },
+  { key: "urine_bacteria", label: "Urine Bacteria", panel: "Urology / PSA & Urinalysis", pattern: "(?:bacteria)", unit: "", kind: "qualitative", refText: "Absent / None" },
+  { key: "urine_yeast", label: "Urine Yeast", panel: "Urology / PSA & Urinalysis", pattern: "(?:yeast)", unit: "", kind: "qualitative", refText: "Absent / None" },
+
+  // === 9. ONCOLOGY & SCREENING MARKERS (SILENT AUTO-DETECTION ONLY — HIDDEN UNLESS DETECTED) ===
+  { key: "cea_ng_ml", label: "CEA (Carcinoembryonic Antigen)", panel: "Oncology & Screening Markers", pattern: "(?:carcinoembryonic\\s+antigen|\\bcea\\b)", unit: "ng/mL", kind: "numeric", refLow: 0, refHigh: 3.0, refText: "<3.0 non-smoker · <5.0 smoker ng/mL", min: 0, max: 5000 },
+  { key: "fit_fobt", label: "FIT / Fecal Occult Blood (FOBT)", panel: "Oncology & Screening Markers", pattern: "(?:fecal\\s+occult\\s+blood|fecal\\s+immunochemical|\\bfobt\\b|\\bfit\\b)", unit: "", kind: "qualitative", refText: "Negative" },
+  { key: "afp_ng_ml", label: "AFP (Alpha-Fetoprotein)", panel: "Oncology & Screening Markers", pattern: "(?:alpha[\\s-]*fetoprotein|\\bafp\\b)", unit: "ng/mL", kind: "numeric", refLow: 0, refHigh: 8.4, refText: "<8.4 ng/mL", min: 0, max: 50000 },
+  { key: "ca19_9_u_ml", label: "CA 19-9", panel: "Oncology & Screening Markers", pattern: "(?:ca[\\s-]*19[\\s-]*9)", unit: "U/mL", kind: "numeric", refLow: 0, refHigh: 37.0, refText: "<37.0 U/mL", min: 0, max: 50000 },
+  { key: "ca125_u_ml", label: "CA-125", panel: "Oncology & Screening Markers", pattern: "(?:ca[\\s-]*125)", unit: "U/mL", kind: "numeric", refLow: 0, refHigh: 35.0, refText: "<35.0 U/mL", min: 0, max: 50000 },
+  { key: "he4_pmol_l", label: "HE4 (Human Epididymis Protein 4)", panel: "Oncology & Screening Markers", pattern: "(?:human\\s+epididymis\\s+protein\\s*4|\\bhe4\\b)", unit: "pmol/L", kind: "numeric", refLow: 0, refHigh: 140.0, refText: "<70 premenopausal · <140 pmol/L", min: 0, max: 5000 },
+  { key: "ca15_3_u_ml", label: "CA 15-3", panel: "Oncology & Screening Markers", pattern: "(?:ca[\\s-]*15[\\s-]*3)", unit: "U/mL", kind: "numeric", refLow: 0, refHigh: 30.0, refText: "<30.0 U/mL", min: 0, max: 5000 },
+  { key: "ca27_29_u_ml", label: "CA 27.29", panel: "Oncology & Screening Markers", pattern: "(?:ca[\\s-]*27\\.?29)", unit: "U/mL", kind: "numeric", refLow: 0, refHigh: 38.0, refText: "<38.0 U/mL", min: 0, max: 5000 },
+  { key: "thyroglobulin_ng_ml", label: "Thyroglobulin", panel: "Oncology & Screening Markers", pattern: "(?:thyroglobulin(?!\\s+antibod))", unit: "ng/mL", kind: "numeric", refLow: 1.5, refHigh: 38.5, refText: "1.5–38.5 ng/mL", min: 0, max: 5000 },
+  { key: "calcitonin_pg_ml", label: "Calcitonin", panel: "Oncology & Screening Markers", pattern: "(?:calcitonin)", unit: "pg/mL", kind: "numeric", refLow: 0, refHigh: 10.0, refText: "<10.0 pg/mL", min: 0, max: 5000 },
+  { key: "ldh_u_l", label: "LDH (Lactate Dehydrogenase)", panel: "Oncology & Screening Markers", pattern: "(?:lactate\\s+dehydrogenase|\\bldh\\b)", unit: "U/L", kind: "numeric", refLow: 120, refHigh: 246, refText: "120–246 U/L", min: 10, max: 10000 },
+  { key: "b2m_mg_l", label: "Beta-2 Microglobulin", panel: "Oncology & Screening Markers", pattern: "(?:beta[\\s-]*2[\\s-]*microglobulin|\\bb2m\\b)", unit: "mg/L", kind: "numeric", refLow: 0.8, refHigh: 2.4, refText: "0.8–2.4 mg/L", min: 0.1, max: 100 },
+  { key: "spep_m_protein", label: "Serum M-Protein / SPEP", panel: "Oncology & Screening Markers", pattern: "(?:serum\\s+m[\\s-]*protein|m[\\s-]*protein\\s*\\/\\s*spep|\\bspep\\b|monoclonal\\s+protein)", unit: "", kind: "qualitative", refText: "Not Detected" },
+];
+
+export function classifyNumericLab(
+  value: number,
+  spec: LabCatalogSpec,
+  sex?: "Male" | "Female"
+): "Normal" | "Low" | "High" | "Borderline" {
+  const low = sex === "Female" && spec.refLowFemale !== undefined ? spec.refLowFemale : spec.refLow;
+  const high = sex === "Female" && spec.refHighFemale !== undefined ? spec.refHighFemale : spec.refHigh;
+  if (low !== undefined && value < low) return "Low";
+  if (high !== undefined && value > high) return "High";
+  return "Normal";
+}
+
+export function classifyQualitativeLab(
+  key: string,
+  text: string
+): "Normal" | "Borderline" | "Abnormal" {
+  const t = text.trim().toLowerCase();
+  if (key === "urine_color") return /red|brown|dark|amber|pink|orange/.test(t) ? "Borderline" : "Normal";
+  if (key === "urine_appearance") return /turbid|cloudy|hazy/.test(t) ? "Borderline" : "Normal";
+  if (/^(?:nil|negative|neg|absent|none|not\s+detected|normal|not\s+seen)$/.test(t)) return "Normal";
+  if (/trace|1\+|equivocal|few|occasional/.test(t)) return "Borderline";
+  if (/positive|pos|present|2\+|3\+|4\+|many|moderate|high/.test(t)) return "Abnormal";
+  // Check ranges like "02-03 /hpf" or "0-5 /hpf"
+  const rangeMatch = t.match(/(\d+)\s*[-–]\s*(\d+)/);
+  if (rangeMatch && (key === "urine_pus_cells" || key === "urine_rbc" || key === "urine_epithelial")) {
+    const hi = Number(rangeMatch[2]);
+    if (key === "urine_rbc" && hi > 3) return "Borderline";
+    if (hi > 5) return "Borderline";
+    return "Normal";
+  }
+  return "Normal";
+}

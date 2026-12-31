@@ -1,0 +1,409 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — MarkCare Personal Metabolic & Biomarker Workspace
+// ===============================================================
+//
+// This security rules file assumes the following Cloud Firestore structure:
+//
+// Collection: users/{uid}
+// Document ID: Firebase Auth UID
+// Fields:
+//   - fullName:   string (required, 2..120 chars) - User display name
+//   - email:      string (required, valid email, 5..254 chars, immutable) - Account email (PII)
+//   - role:       string (required, "patient" | "doctor", immutable) - Account role
+//                 NOTE: Self-declared role == "doctor" does NOT grant access to any
+//                 patient data on its own; doctors can only access active accessGrants
+//                 explicitly matching their doctorUid or verified auth email.
+//   - specialty:  string (optional, 0..120 chars) - Clinician specialty
+//   - clinicName: string (optional, 0..160 chars) - Clinician clinic/practice name
+//   - createdAt:  string (required, ISO 8601 date string, 10..40 chars, immutable)
+//
+// Subcollection: users/{uid}/workspace/{docId}
+// Document ID: Workspace document key (e.g., "state", 1..128 chars)
+// Fields:
+//   - De-identified structured summaries, profile baseline, nutrition preferences/chart,
+//     custom prices, and local app state. MUST NOT store raw lab PDFs, photos, or OCR text.
+//   - Explicitly blocks raw file/OCR keys (rawExtractedTextPreview, rawPdf, rawImage,
+//     ocrText, pdfData, imageData, fileBase64) and enforces size bounds on known fields.
+//
+// Collection: accessGrants/{grantId}
+// Document ID: Grant ID (1..128 chars)
+// Fields:
+//   - patientUid:             string (required, == creator auth.uid, 1..128 chars, immutable)
+//   - patientName:            string (required, 1..120 chars)
+//   - clinicianId:            string (required, 1..128 chars, immutable)
+//   - clinicianName:          string (required, 1..160 chars)
+//   - doctorEmail:            string | null (optional, valid email, 5..254 chars; store lowercased)
+//   - doctorUid:              string | null (optional, 1..128 chars)
+//   - status:                 string (required, "active" | "revoked")
+//   - sharedReportSummaries:  list (required, max 50 items) - De-identified summaries only
+//   - sharedNutritionSummary: map | null (optional, max 40 keys) - De-identified summary only
+//   - updatedAt:              string (required, ISO 8601 date string, 10..40 chars)
+//
+// Subcollection: accessGrants/{grantId}/messages/{msgId}
+// Document ID: Message ID (1..128 chars)
+// Fields:
+//   - grantId:     string (required, must equal parent {grantId}, 1..128 chars)
+//   - clinicianId: string (required, must equal parent grant clinicianId, 1..128 chars)
+//   - senderUid:   string (required, must equal request.auth.uid, 1..128 chars)
+//   - senderRole:  string (required, "patient" | "doctor", bound to caller role on grant)
+//   - senderName:  string (required, 1..120 chars)
+//   - text:        string (required, non-empty after trim, < 2000 chars)
+//   - createdAt:   string (required, ISO 8601 date string, 10..40 chars)
+//
+// Note on timestamps:
+//   ISO 8601 string validation checks format only (not calendar validity such as Feb 31
+//   or server clock accuracy). Consider migrating createdAt/updatedAt to native Firestore
+//   timestamp fields populated with serverTimestamp() when hardening for production.
+//
+// Note on doctor list queries:
+//   Because email matching compares request.auth.token.email == resource.data.doctorEmail
+//   (exact match required for Firestore static query analysis) and enforces
+//   resource.data.status == 'active' for doctor reads, clients should normalize
+//   doctorEmail to lowercase and filter queries with where('status', '==', 'active').
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalStringField(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() >= 5 &&
+             email.size() <= 254 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidIsoDateString(dateStr) {
+      return dateStr is string &&
+             dateStr.size() >= 10 &&
+             dateStr.size() <= 40 &&
+             dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})?$");
+    }
+
+    function isValidList(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    function isValidMap(val, maxKeys) {
+      return val is map && val.size() <= maxKeys;
+    }
+
+    function hasVerifiedAuthEmail() {
+      return isAuthenticated() &&
+             ('email' in request.auth.token) &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() > 0 &&
+             ('email_verified' in request.auth.token) &&
+             request.auth.token.email_verified == true;
+    }
+
+    function matchesAuthTokenEmail(email) {
+      return !('email' in request.auth.token) ||
+             request.auth.token.email == null ||
+             (email is string &&
+              request.auth.token.email is string &&
+              email.lower() == request.auth.token.email.lower());
+    }
+
+    function grantPath(grantId) {
+      return /databases/$(database)/documents/accessGrants/$(grantId);
+    }
+
+    function isAuthorizedDoctorForGrant(grantData) {
+      // Security: Require either explicit doctorUid match OR a verified email match.
+      // Unverified email matching is intentionally disallowed even if users/{uid}.role == "doctor",
+      // preventing account-spoofing attacks against a clinician's email address.
+      return isAuthenticated() && (
+        (
+          ('doctorUid' in grantData) &&
+          grantData.doctorUid is string &&
+          grantData.doctorUid.size() > 0 &&
+          grantData.doctorUid == request.auth.uid
+        ) || (
+          hasVerifiedAuthEmail() &&
+          ('doctorEmail' in grantData) &&
+          grantData.doctorEmail is string &&
+          grantData.doctorEmail.size() > 0 &&
+          request.auth.token.email == grantData.doctorEmail
+        )
+      );
+    }
+
+    function isParticipantOnActiveGrant(grantData) {
+      return grantData.status == 'active' && (
+        grantData.patientUid == request.auth.uid ||
+        isAuthorizedDoctorForGrant(grantData)
+      );
+    }
+
+    function canAccessActiveGrant(grantId) {
+      return isAuthenticated() &&
+             exists(grantPath(grantId)) &&
+             isParticipantOnActiveGrant(get(grantPath(grantId)).data);
+    }
+
+    // ===============================================================
+    // Domain Validators (invoked in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(data, [
+               'fullName',
+               'email',
+               'role',
+               'specialty',
+               'clinicName',
+               'createdAt'
+             ]) &&
+             hasRequiredFields(data, ['fullName', 'email', 'role', 'createdAt']) &&
+             isValidString(data.fullName, 2, 120) &&
+             isValidEmail(data.email) &&
+             data.role in ['patient', 'doctor'] &&
+             isValidOptionalStringField(data, 'specialty', 0, 120) &&
+             isValidOptionalStringField(data, 'clinicName', 0, 160) &&
+             isValidIsoDateString(data.createdAt);
+    }
+
+    function isValidWorkspaceDoc(data) {
+      // Never allow raw lab PDFs, photos, base64 payloads, or OCR text in synced workspace docs.
+      return isValidMap(data, 25) &&
+             !data.keys().hasAny([
+               'rawExtractedTextPreview',
+               'rawPdf',
+               'rawImage',
+               'ocrText',
+               'pdfData',
+               'imageData',
+               'fileBase64',
+               'fileBytes'
+             ]) &&
+             (!('schemaVersion' in data) ||
+              (data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 100)) &&
+             (!('profile' in data) || isValidMap(data.profile, 30)) &&
+             (!('reports' in data) || isValidList(data.reports, 50)) &&
+             (!('activeReportId' in data) ||
+              data.activeReportId == null ||
+              isValidString(data.activeReportId, 1, 128)) &&
+             (!('nutritionPreferences' in data) || isValidMap(data.nutritionPreferences, 30)) &&
+             (!('customFoodPrices' in data) || isValidMap(data.customFoodPrices, 500)) &&
+             (!('activeNutritionChart' in data) ||
+              data.activeNutritionChart == null ||
+              isValidMap(data.activeNutritionChart, 40)) &&
+             (!('savedNutritionCharts' in data) || isValidList(data.savedNutritionCharts, 50)) &&
+             (!('accessPermissions' in data) || isValidList(data.accessPermissions, 100)) &&
+             (!('localMessages' in data) || isValidList(data.localMessages, 500)) &&
+             (!('careMessages' in data) || isValidList(data.careMessages, 500)) &&
+             (!('assistantMessages' in data) || isValidList(data.assistantMessages, 500)) &&
+             (!('lastUpdatedIso' in data) || isValidIsoDateString(data.lastUpdatedIso)) &&
+             (!('updatedAt' in data) || isValidIsoDateString(data.updatedAt));
+    }
+
+    function isValidAccessGrant(data) {
+      return hasOnlyAllowedFields(data, [
+               'patientUid',
+               'patientName',
+               'clinicianId',
+               'clinicianName',
+               'doctorEmail',
+               'doctorUid',
+               'status',
+               'sharedReportSummaries',
+               'sharedNutritionSummary',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields(data, [
+               'patientUid',
+               'patientName',
+               'clinicianId',
+               'clinicianName',
+               'status',
+               'sharedReportSummaries',
+               'updatedAt'
+             ]) &&
+             isValidString(data.patientUid, 1, 128) &&
+             isValidString(data.patientName, 1, 120) &&
+             isValidString(data.clinicianId, 1, 128) &&
+             isValidString(data.clinicianName, 1, 160) &&
+             (!('doctorEmail' in data) ||
+              data.doctorEmail == null ||
+              isValidEmail(data.doctorEmail)) &&
+             (!('doctorUid' in data) ||
+              data.doctorUid == null ||
+              isValidString(data.doctorUid, 1, 128)) &&
+             data.status in ['active', 'revoked'] &&
+             isValidList(data.sharedReportSummaries, 50) &&
+             (!('sharedNutritionSummary' in data) ||
+              data.sharedNutritionSummary == null ||
+              isValidMap(data.sharedNutritionSummary, 40)) &&
+             isValidIsoDateString(data.updatedAt);
+    }
+
+    function isValidCareMessage(data, grantId) {
+      return hasOnlyAllowedFields(data, [
+               'grantId',
+               'clinicianId',
+               'senderUid',
+               'senderRole',
+               'senderName',
+               'text',
+               'createdAt'
+             ]) &&
+             hasRequiredFields(data, [
+               'grantId',
+               'clinicianId',
+               'senderUid',
+               'senderRole',
+               'senderName',
+               'text',
+               'createdAt'
+             ]) &&
+             data.grantId == grantId &&
+             isValidString(data.grantId, 1, 128) &&
+             isValidString(data.clinicianId, 1, 128) &&
+             data.senderUid == request.auth.uid &&
+             isValidString(data.senderUid, 1, 128) &&
+             data.senderRole in ['patient', 'doctor'] &&
+             isValidString(data.senderName, 1, 120) &&
+             data.text is string &&
+             data.text.size() >= 1 &&
+             data.text.size() < 2000 &&
+             data.text.trim().size() >= 1 &&
+             isValidIsoDateString(data.createdAt);
+    }
+
+    function isValidMessageSenderForGrant(grantData, msgData) {
+      return msgData.clinicianId == grantData.clinicianId && (
+        (msgData.senderRole == 'patient' && grantData.patientUid == request.auth.uid) ||
+        (msgData.senderRole == 'doctor' && isAuthorizedDoctorForGrant(grantData))
+      );
+    }
+
+    // ===============================================================
+    // 1. User Profiles (users/{uid}) — contains PII (email)
+    // ===============================================================
+    match /users/{uid} {
+      // Strictly owner-only read to prevent PII exposure.
+      allow read: if isOwner(uid);
+
+      allow create: if isOwner(uid) &&
+                       isValidUser(request.resource.data) &&
+                       matchesAuthTokenEmail(request.resource.data.email);
+
+      // Lock immutable fields (createdAt, role, email) to prevent tampering or role escalation.
+      allow update: if isOwner(uid) &&
+                       isValidUser(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['createdAt', 'role', 'email']);
+
+      allow delete: if isOwner(uid);
+
+      // =============================================================
+      // 2. Owner-Only De-Identified Workspace (users/{uid}/workspace/{docId})
+      // =============================================================
+      match /workspace/{docId} {
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid) &&
+                         docId.size() <= 128 &&
+                         isValidWorkspaceDoc(request.resource.data);
+
+        allow update: if isOwner(uid) &&
+                         docId.size() <= 128 &&
+                         isValidWorkspaceDoc(request.resource.data);
+
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // ===============================================================
+    // 3. Patient-to-Clinician Access Grants (accessGrants/{grantId})
+    // ===============================================================
+    match /accessGrants/{grantId} {
+      // Patient owner may always read their own grants (active or revoked).
+      // Assigned doctor may ONLY read while grant status == 'active' so revocation
+      // immediately cuts off access to shared report/nutrition summaries.
+      allow read: if isAuthenticated() && (
+        resource.data.patientUid == request.auth.uid ||
+        (resource.data.status == 'active' && isAuthorizedDoctorForGrant(resource.data))
+      );
+
+      allow create: if isAuthenticated() &&
+                       grantId.size() <= 128 &&
+                       request.resource.data.patientUid == request.auth.uid &&
+                       isValidAccessGrant(request.resource.data);
+
+      // Only the patient owner may update/revoke; patientUid and clinicianId are immutable.
+      allow update: if isAuthenticated() &&
+                       resource.data.patientUid == request.auth.uid &&
+                       areImmutableFieldsUnchanged(['patientUid', 'clinicianId']) &&
+                       isValidAccessGrant(request.resource.data);
+
+      allow delete: if isAuthenticated() &&
+                       resource.data.patientUid == request.auth.uid;
+
+      // =============================================================
+      // 4. Grant-Scoped Care Messages (accessGrants/{grantId}/messages/{msgId})
+      // =============================================================
+      match /messages/{msgId} {
+        // Parent grant must exist, be active, and caller must be the patient or assigned doctor.
+        allow read: if canAccessActiveGrant(grantId);
+
+        // Enforce active parent grant, schema/size bounds, and authentic senderRole binding.
+        allow create: if canAccessActiveGrant(grantId) &&
+                         msgId.size() <= 128 &&
+                         isValidCareMessage(request.resource.data, grantId) &&
+                         isValidMessageSenderForGrant(get(grantPath(grantId)).data, request.resource.data);
+
+        // Messages are immutable.
+        allow update: if false;
+
+        // Allowed for message sender or parent grant patient owner while parent grant exists.
+        allow delete: if isAuthenticated() &&
+                         exists(grantPath(grantId)) && (
+                           resource.data.senderUid == request.auth.uid ||
+                           get(grantPath(grantId)).data.patientUid == request.auth.uid
+                         );
+      }
+    }
+
+    // ===============================================================
+    // 5. Default Deny Catch-All
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

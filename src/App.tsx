@@ -1,0 +1,150 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Shell } from "./components/Shell";
+import type { SpecialistRecommendation } from "./engines/reportExplanationEngine";
+import { useAuth } from "./lib/authStore";
+import { fetchWorkspaceFromCloud, syncWorkspaceToCloud } from "./lib/firestoreSync";
+import { AssistantPage } from "./pages/AssistantPage";
+import { ClinicianPortalPage } from "./pages/ClinicianPortalPage";
+import { DoctorsPage } from "./pages/DoctorsPage";
+import { MessagesAccessPage } from "./pages/MessagesAccessPage";
+import { NutritionPage } from "./pages/NutritionPage";
+import { OverviewPage } from "./pages/OverviewPage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { ReportsPage } from "./pages/ReportsPage";
+import { useWorkspace } from "./store/workspaceStore";
+import type { ClinicianListing, WorkspaceRoute } from "./types/mark2";
+
+const VALID_ROUTES: WorkspaceRoute[] = [
+  "overview",
+  "profile",
+  "reports",
+  "nutrition",
+  "doctors",
+  "messages",
+  "assistant",
+  "clinician",
+];
+
+function readRouteFromHash(): WorkspaceRoute {
+  const raw = window.location.hash.replace(/^#\/?/, "").trim().toLowerCase();
+  return VALID_ROUTES.includes(raw as WorkspaceRoute) ? (raw as WorkspaceRoute) : "overview";
+}
+
+class ErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{ padding: 32, maxWidth: 680, margin: "0 auto" }}>
+          <h1>Something went wrong in MarkCare</h1>
+          <p>{this.state.error.message}</p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => this.setState({ error: null })}
+          >
+            Retry
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export const App: React.FC = () => {
+  const { state, hydrated, updateProfile } = useWorkspace();
+  const { user } = useAuth();
+  const [route, setRoute] = useState<WorkspaceRoute>(readRouteFromHash);
+  const [selectedClinician, setSelectedClinician] = useState<ClinicianListing | null>(null);
+  const [doctorPreset, setDoctorPreset] = useState<SpecialistRecommendation | null>(null);
+  const hydratedCloudUidRef = useRef<string | null>(null);
+
+  // Pull cloud profile baseline safely once per Firebase login (never wipes local guest reports)
+  useEffect(() => {
+    if (!hydrated || user?.authProvider !== "firebase") return;
+    if (hydratedCloudUidRef.current === user.id) return;
+    hydratedCloudUidRef.current = user.id;
+    void fetchWorkspaceFromCloud(user.id).then((remote) => {
+      if (remote?.profile && state.reports.length === 0) {
+        updateProfile(remote.profile);
+      }
+      // Push current de-identified structured summaries to cloud right after sign-in
+      void syncWorkspaceToCloud(user.id, state);
+    });
+  }, [hydrated, user?.id, user?.authProvider]);
+
+  // Debounced background sync of de-identified structured workspace state when signed in via Firebase
+  useEffect(() => {
+    if (!hydrated || user?.authProvider !== "firebase") return;
+    const timer = window.setTimeout(() => {
+      void syncWorkspaceToCloud(user.id, state);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, user?.id, user?.authProvider, state]);
+
+  useEffect(() => {
+    const onHash = () => setRoute(readRouteFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  const navigate = (next: WorkspaceRoute) => {
+    setRoute(next);
+    window.location.hash = next === "overview" ? "" : `#/${next}`;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  if (!hydrated) {
+    return (
+      <div style={{ padding: 40, textAlign: "center" }}>
+        <p className="muted">Loading local MarkCare workspace…</p>
+      </div>
+    );
+  }
+
+  return (
+    <ErrorBoundary>
+      <Shell route={route} navigate={navigate}>
+        {route === "overview" && <OverviewPage navigate={navigate} />}
+        {route === "profile" && <ProfilePage />}
+        {route === "reports" && (
+          <ReportsPage
+            navigate={navigate}
+            onFindDoctors={(rec) => {
+              setDoctorPreset(rec);
+              navigate("doctors");
+            }}
+          />
+        )}
+        {route === "nutrition" && <NutritionPage navigate={navigate} />}
+        {route === "doctors" && (
+          <DoctorsPage
+            navigate={navigate}
+            onSelectClinicianForGrant={setSelectedClinician}
+            doctorPreset={doctorPreset}
+            onClearPreset={() => setDoctorPreset(null)}
+          />
+        )}
+        {route === "messages" && (
+          <MessagesAccessPage
+            navigate={navigate}
+            preselectedClinician={selectedClinician}
+          />
+        )}
+        {route === "assistant" && <AssistantPage navigate={navigate} />}
+        {route === "clinician" && <ClinicianPortalPage navigate={navigate} />}
+      </Shell>
+    </ErrorBoundary>
+  );
+};
+
+export default App;

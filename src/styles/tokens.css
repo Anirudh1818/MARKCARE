@@ -1,0 +1,176 @@
+@font-face {
+  font-family: "DM Sans";
+  src: url("/assets/DMSans_400Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "DM Sans";
+  src: url("/assets/DMSans_700Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Clinical Light Mode (Mark2 CARE aesthetic + subtle 3D elevation) */
+  --canvas: #f3f6fb;
+  --surface: #ffffff;
+  --surface-subtle: #f7f8fc;
+  --surface-elevated: #ffffff;
+  --surface-tint: #f1eeff;
+  --ink: #14223a;
+  --ink-secondary: #3f4f68;
+  --ink-muted: #586882;
+  --border: #dfe5f0;
+  --border-strong: #c7d1e3;
+
+  --primary: #5745ce;
+  --primary-hover: #4634b8;
+  --primary-soft: #f0edff;
+  --primary-border: #cfc7fa;
+  --primary-text: #4634b8;
+
+  --emerald: #136345;
+  --emerald-soft: #e8f7f0;
+  --emerald-border: #bce3d0;
+
+  --amber: #8a4a09;
+  --amber-soft: #fff5e8;
+  --amber-border: #f0c994;
+
+  --danger: #a81c36;
+  --danger-hover: #8f142b;
+  --danger-soft: #fff1f3;
+  --danger-border: #f1c3cc;
+
+  --range-green: #10b981;
+  --range-amber: #f59e0b;
+  --range-red: #ef4444;
+  --range-red-high: #dc2626;
+
+  --hero-bg: linear-gradient(122deg, #21265d 0%, #4b3ebc 62%, #6b63dd 100%);
+  --clinician-accent: #0f6b67;
+  --clinician-soft: #e6f5f4;
+  --clinician-hero: linear-gradient(125deg, #0d3a44 0%, #1c5b63 65%, #178075 100%);
+
+  --ring: #735ee8;
+  --shadow-sm: 0 2px 6px rgba(20, 34, 58, 0.05), 0 1px 2px rgba(20, 34, 58, 0.04);
+  --shadow-md: 0 8px 24px rgba(34, 32, 92, 0.07), 0 2px 6px rgba(20, 34, 58, 0.04);
+  --shadow-lg: 0 18px 42px rgba(25, 22, 82, 0.14), 0 4px 12px rgba(20, 34, 58, 0.06);
+  --shadow-3d: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 6px 18px rgba(24, 32, 74, 0.06), 0 1px 3px rgba(24, 32, 74, 0.06);
+
+  --radius-sm: 9px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+}
+
+:root[data-theme="dark"] {
+  --canvas: #0b1120;
+  --surface: #111827;
+  --surface-subtle: #182235;
+  --surface-elevated: #1f2b42;
+  --surface-tint: #231e4d;
+  --ink: #eef2ff;
+  --ink-secondary: #c9d3ec;
+  --ink-muted: #9eb0d1;
+  --border: #2a375c;
+  --border-strong: #3c4f80;
+
+  --primary: #8b7bff;
+  --primary-hover: #a092ff;
+  --primary-soft: #252052;
+  --primary-border: #4d42a3;
+  --primary-text: #c6beff;
+
+  --emerald: #5ee2ad;
+  --emerald-soft: #103227;
+  --emerald-border: #1e6249;
+
+  --amber: #ffbe73;
+  --amber-soft: #3a2610;
+  --amber-border: #7a4e1c;
+
+  --danger: #ff7e96;
+  --danger-soft: #3d1522;
+  --danger-border: #872b42;
+
+  --range-green: #34d399;
+  --range-amber: #fbbf24;
+  --range-red: #f87171;
+  --range-red-high: #ef4444;
+
+  --hero-bg: linear-gradient(122deg, #1b1e4b 0%, #3d31a0 60%, #5c50cb 100%);
+  --clinician-accent: #4dd0c5;
+  --clinician-soft: #0f2f31;
+  --clinician-hero: linear-gradient(125deg, #0a2d36 0%, #134a52 65%, #166a62 100%);
+
+  --ring: #a699ff;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.55);
+  --shadow-3d: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 8px 24px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--primary-text);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

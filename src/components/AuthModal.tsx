@@ -1,0 +1,351 @@
+import React, { useEffect, useState } from "react";
+import { MARK2_AUTH_SPECIALTIES, useAuth, type AuthRole } from "../lib/authStore";
+import { useWorkspace } from "../store/workspaceStore";
+
+export const AuthModal: React.FC = () => {
+  const { authModal, closeAuthModal, signIn, signInWithGoogle, createAccount, firebaseConfigured } = useAuth();
+  const { state, updateProfile } = useWorkspace();
+
+  const [tab, setTab] = useState<"signin" | "signup">(authModal.tab);
+  const [role, setRole] = useState<AuthRole>(authModal.defaultRole);
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [specialty, setSpecialty] = useState<string>("Internal Medicine");
+  const [clinicName, setClinicName] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (authModal.open) {
+      setTab(authModal.tab);
+      setRole(authModal.defaultRole);
+      setError("");
+      setPassword("");
+      setConfirmPassword("");
+      setShowPw(false);
+    }
+  }, [authModal.open, authModal.tab, authModal.defaultRole]);
+
+  useEffect(() => {
+    if (!authModal.open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeAuthModal();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [authModal.open, closeAuthModal]);
+
+  if (!authModal.open) return null;
+
+  const syncProfileDisplayName = (name: string) => {
+    const current = state.profile.displayName.trim();
+    if (!current || current === "Patient Demo" || current === "Guest User") {
+      updateProfile({ displayName: name });
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      if (tab === "signin") {
+        const res = await signIn(email, password);
+        if (!res.ok) {
+          setError(res.error || "Could not sign in.");
+          return;
+        }
+        if (res.user?.role === "patient") {
+          syncProfileDisplayName(res.user.fullName);
+        }
+        closeAuthModal();
+      } else {
+        if (password !== confirmPassword) {
+          setError("Passwords do not match.");
+          return;
+        }
+        const res = await createAccount({
+          fullName,
+          email,
+          password,
+          role,
+          specialty: role === "doctor" ? specialty : undefined,
+          clinicName: role === "doctor" ? clinicName : undefined,
+        });
+        if (!res.ok) {
+          setError(res.error || "Could not create account.");
+          return;
+        }
+        if (res.user?.role === "patient") {
+          syncProfileDisplayName(res.user.fullName);
+        }
+        closeAuthModal();
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closeAuthModal();
+      }}
+    >
+      <div className="modal-card auth-modal-card">
+        <div className="auth-modal-head">
+          <div>
+            <p className="eyebrow" style={{ marginBottom: 2 }}>
+              MARKCARE ACCOUNT
+            </p>
+            <h2 id="auth-modal-title" style={{ margin: 0 }}>
+              {tab === "signin" ? "Sign in to MarkCare" : "Create your MarkCare account"}
+            </h2>
+            <p className="small muted" style={{ margin: "3px 0 0" }}>
+              Metabolic Analysis, Reports &amp; Knowledge · Know your biomarkers. Own your care.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="auth-close-btn"
+            aria-label="Close sign in dialog"
+            onClick={closeAuthModal}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="auth-tabs" role="tablist" aria-label="Account mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "signin"}
+            className={`auth-tab${tab === "signin" ? " active" : ""}`}
+            onClick={() => {
+              setTab("signin");
+              setError("");
+            }}
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "signup"}
+            className={`auth-tab${tab === "signup" ? " active" : ""}`}
+            onClick={() => {
+              setTab("signup");
+              setError("");
+            }}
+          >
+            Create account
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="auth-form">
+          {tab === "signup" && (
+            <>
+              <div className="auth-role-grid" role="radiogroup" aria-label="Account role">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={role === "patient"}
+                  className={`auth-role-pill${role === "patient" ? " active" : ""}`}
+                  onClick={() => setRole("patient")}
+                >
+                  <strong>Patient</strong>
+                  <span className="small muted">Personal health workspace</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={role === "doctor"}
+                  className={`auth-role-pill${role === "doctor" ? " active" : ""}`}
+                  onClick={() => setRole("doctor")}
+                >
+                  <strong>Doctor / Clinician</strong>
+                  <span className="small muted">Review shared reports &amp; reply</span>
+                </button>
+              </div>
+
+              <label className="field">
+                Full name
+                <input
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder={role === "doctor" ? "Dr. Jordan Ellis" : "Alex Morgan"}
+                  autoComplete="name"
+                />
+              </label>
+
+              {role === "doctor" && (
+                <div className="field-grid">
+                  <label className="field">
+                    Specialty
+                    <select value={specialty} onChange={(e) => setSpecialty(e.target.value)}>
+                      {MARK2_AUTH_SPECIALTIES.map((sp) => (
+                        <option key={sp} value={sp}>
+                          {sp}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    Clinic / practice (optional)
+                    <input
+                      type="text"
+                      value={clinicName}
+                      onChange={(e) => setClinicName(e.target.value)}
+                      placeholder="Riverview Metabolic Care"
+                    />
+                  </label>
+                </div>
+              )}
+            </>
+          )}
+
+          <label className="field">
+            Email address
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+            />
+          </label>
+
+          <label className="field">
+            Password {tab === "signup" && <span className="muted">(min 6 characters)</span>}
+            <div className="auth-pw-wrap">
+              <input
+                type={showPw ? "text" : "password"}
+                required
+                minLength={tab === "signup" ? 6 : 1}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={tab === "signup" ? "Create a password" : "Enter your password"}
+                autoComplete={tab === "signup" ? "new-password" : "current-password"}
+              />
+              <button
+                type="button"
+                className="auth-pw-toggle"
+                onClick={() => setShowPw((v) => !v)}
+                aria-label={showPw ? "Hide password" : "Show password"}
+              >
+                {showPw ? "Hide" : "Show"}
+              </button>
+            </div>
+          </label>
+
+          {tab === "signup" && (
+            <label className="field">
+              Confirm password
+              <input
+                type={showPw ? "text" : "password"}
+                required
+                minLength={6}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter your password"
+                autoComplete="new-password"
+              />
+            </label>
+          )}
+
+          {error && (
+            <div className="callout callout-danger small" role="alert" style={{ margin: 0 }}>
+              {error}
+            </div>
+          )}
+
+          <button type="submit" className="btn btn-primary" disabled={submitting} style={{ width: "100%" }}>
+            {submitting
+              ? "Please wait…"
+              : tab === "signin"
+              ? "Sign in"
+              : role === "doctor"
+              ? "Create Doctor Account"
+              : "Create Patient Account"}
+          </button>
+
+          {firebaseConfigured && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={submitting}
+              style={{ width: "100%" }}
+              onClick={async () => {
+                setError("");
+                setSubmitting(true);
+                try {
+                  const res = await signInWithGoogle(role);
+                  if (!res.ok) {
+                    setError(res.error || "Google sign-in failed.");
+                    return;
+                  }
+                  if (res.user?.role === "patient") {
+                    syncProfileDisplayName(res.user.fullName);
+                  }
+                  closeAuthModal();
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+            >
+              Continue with Google
+            </button>
+          )}
+
+          <p className="small muted" style={{ textAlign: "center", margin: "2px 0 0" }}>
+            {tab === "signin" ? (
+              <>
+                New to MarkCare?{" "}
+                <button
+                  type="button"
+                  className="auth-link-btn"
+                  onClick={() => {
+                    setTab("signup");
+                    setError("");
+                  }}
+                >
+                  Create account
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{" "}
+                <button
+                  type="button"
+                  className="auth-link-btn"
+                  onClick={() => {
+                    setTab("signin");
+                    setError("");
+                  }}
+                >
+                  Sign in
+                </button>
+              </>
+            )}
+          </p>
+        </form>
+
+        <p className="auth-footnote">
+          {firebaseConfigured
+            ? "Secured with Firebase Auth. Raw lab files & OCR text stay strictly inside your browser — only de-identified structured summaries sync when signed in."
+            : "Accounts are stored locally in this browser until Firebase cloud sync is configured. Your medical files stay private on your device."}
+        </p>
+      </div>
+    </div>
+  );
+};

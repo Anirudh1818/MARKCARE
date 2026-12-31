@@ -1,0 +1,607 @@
+{
+  "source": "USDA FoodData Central, SR Legacy release April 2018",
+  "downloadUrl": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip",
+  "downloadSha256": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+  "dataLicense": "CC0 public domain",
+  "nutrientIds": {
+    "1008": "kcal",
+    "1003": "protein_g",
+    "1004": "fat_g",
+    "1005": "carb_g",
+    "1079": "fiber_g",
+    "1093": "sodium_mg",
+    "1258": "satfat_g",
+    "2000": "sugars_g",
+    "1092": "potassium_mg",
+    "1235": "added_sugars_g"
+  },
+  "note": "Nutrient amounts per 100 grams edible food; cost assumptions and food-group/allergen tags are separate Mark2 annotations, not USDA price/allergen certification.",
+  "foods": [
+    {
+      "id": 173905,
+      "name": "Oatmeal, cooked without salt",
+      "description": "Cereals, oats, regular and quick, unenriched, cooked with water (includes boiling and microwaving), without salt",
+      "group": "grain",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.14,
+      "per100g": {
+        "protein_g": 2.54,
+        "fiber_g": 1.7,
+        "sodium_mg": 4.0,
+        "sugars_g": 0.27,
+        "potassium_mg": 70.0,
+        "fat_g": 1.52,
+        "carb_g": 12.0,
+        "kcal": 71.0,
+        "satfat_g": 0.31,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/173905/nutrients"
+    },
+    {
+      "id": 170894,
+      "name": "Plain nonfat Greek yogurt",
+      "description": "Yogurt, Greek, plain, nonfat (Includes foods for USDA's Food Distribution Program)",
+      "group": "protein",
+      "diet": "dairy",
+      "knownAllergens": [
+        "milk"
+      ],
+      "sampleCostPer100g": 0.65,
+      "per100g": {
+        "fiber_g": 0.0,
+        "protein_g": 10.19,
+        "satfat_g": 0.117,
+        "sodium_mg": 36.0,
+        "fat_g": 0.39,
+        "carb_g": 3.6,
+        "kcal": 59.0,
+        "sugars_g": 3.24,
+        "potassium_mg": 141.0,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/170894/nutrients"
+    },
+    {
+      "id": 171711,
+      "name": "Blueberries, raw",
+      "description": "Blueberries, raw",
+      "group": "fruit",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.85,
+      "per100g": {
+        "potassium_mg": 77.0,
+        "sodium_mg": 1.0,
+        "carb_g": 14.49,
+        "kcal": 57.0,
+        "sugars_g": 9.96,
+        "fat_g": 0.33,
+        "satfat_g": 0.028,
+        "fiber_g": 2.4,
+        "protein_g": 0.74,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/171711/nutrients"
+    },
+    {
+      "id": 173424,
+      "name": "Hard-boiled egg",
+      "description": "Egg, whole, cooked, hard-boiled",
+      "group": "protein",
+      "diet": "egg",
+      "knownAllergens": [
+        "egg"
+      ],
+      "sampleCostPer100g": 0.52,
+      "per100g": {
+        "sugars_g": 1.12,
+        "fiber_g": 0.0,
+        "kcal": 155.0,
+        "protein_g": 12.58,
+        "sodium_mg": 124.0,
+        "satfat_g": 3.267,
+        "potassium_mg": 126.0,
+        "fat_g": 10.61,
+        "carb_g": 1.12,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/173424/nutrients"
+    },
+    {
+      "id": 172688,
+      "name": "Whole-wheat bread",
+      "description": "Bread, whole-wheat, commercially prepared",
+      "group": "grain",
+      "diet": "plant",
+      "knownAllergens": [
+        "wheat"
+      ],
+      "sampleCostPer100g": 0.36,
+      "per100g": {
+        "fat_g": 3.5,
+        "carb_g": 42.71,
+        "kcal": 252.0,
+        "sugars_g": 4.34,
+        "potassium_mg": 254.0,
+        "protein_g": 12.45,
+        "fiber_g": 6.0,
+        "sodium_mg": 455.0,
+        "satfat_g": 0.722,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/172688/nutrients"
+    },
+    {
+      "id": 171688,
+      "name": "Apple with skin",
+      "description": "Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)",
+      "group": "fruit",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.32,
+      "per100g": {
+        "carb_g": 13.81,
+        "kcal": 52.0,
+        "satfat_g": 0.028,
+        "fat_g": 0.17,
+        "sugars_g": 10.39,
+        "potassium_mg": 107.0,
+        "fiber_g": 2.4,
+        "sodium_mg": 1.0,
+        "protein_g": 0.26,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/171688/nutrients"
+    },
+    {
+      "id": 172421,
+      "name": "Lentils, cooked unsalted",
+      "description": "Lentils, mature seeds, cooked, boiled, without salt",
+      "group": "protein",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.27,
+      "per100g": {
+        "sugars_g": 1.8,
+        "carb_g": 20.13,
+        "kcal": 116.0,
+        "protein_g": 9.02,
+        "fiber_g": 7.9,
+        "sodium_mg": 2.0,
+        "satfat_g": 0.053,
+        "fat_g": 0.38,
+        "potassium_mg": 369.0,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/172421/nutrients"
+    },
+    {
+      "id": 173757,
+      "name": "Chickpeas, cooked unsalted",
+      "description": "Chickpeas (garbanzo beans, bengal gram), mature seeds, cooked, boiled, without salt",
+      "group": "protein",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.29,
+      "per100g": {
+        "fiber_g": 7.6,
+        "sugars_g": 4.8,
+        "carb_g": 27.42,
+        "kcal": 164.0,
+        "fat_g": 2.59,
+        "potassium_mg": 291.0,
+        "sodium_mg": 7.0,
+        "protein_g": 8.86,
+        "satfat_g": 0.269,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/173757/nutrients"
+    },
+    {
+      "id": 173735,
+      "name": "Black beans, cooked unsalted",
+      "description": "Beans, black, mature seeds, cooked, boiled, without salt",
+      "group": "protein",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.26,
+      "per100g": {
+        "sugars_g": 0.32,
+        "potassium_mg": 355.0,
+        "fat_g": 0.54,
+        "carb_g": 23.71,
+        "kcal": 132.0,
+        "protein_g": 8.86,
+        "fiber_g": 8.7,
+        "sodium_mg": 1.0,
+        "satfat_g": 0.139,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/173735/nutrients"
+    },
+    {
+      "id": 172475,
+      "name": "Firm tofu",
+      "description": "Tofu, raw, firm, prepared with calcium sulfate",
+      "group": "protein",
+      "diet": "plant",
+      "knownAllergens": [
+        "soy"
+      ],
+      "sampleCostPer100g": 0.64,
+      "per100g": {
+        "fiber_g": 2.3,
+        "carb_g": 2.78,
+        "kcal": 144.0,
+        "protein_g": 17.27,
+        "satfat_g": 1.261,
+        "sodium_mg": 14.0,
+        "fat_g": 8.72,
+        "potassium_mg": 237.0,
+        "sugars_g": null,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/172475/nutrients"
+    },
+    {
+      "id": 171477,
+      "name": "Roasted skinless chicken breast",
+      "description": "Chicken, broilers or fryers, breast, meat only, cooked, roasted",
+      "group": "protein",
+      "diet": "meat",
+      "knownAllergens": [],
+      "sampleCostPer100g": 1.15,
+      "per100g": {
+        "fat_g": 3.57,
+        "carb_g": 0.0,
+        "kcal": 165.0,
+        "potassium_mg": 256.0,
+        "protein_g": 31.02,
+        "fiber_g": 0.0,
+        "sodium_mg": 74.0,
+        "satfat_g": 1.01,
+        "sugars_g": 0.0,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/171477/nutrients"
+    },
+    {
+      "id": 175168,
+      "name": "Cooked Atlantic salmon",
+      "description": "Fish, salmon, Atlantic, farmed, cooked, dry heat",
+      "group": "protein",
+      "diet": "fish",
+      "knownAllergens": [
+        "fish"
+      ],
+      "sampleCostPer100g": 2.3,
+      "per100g": {
+        "sugars_g": 0.0,
+        "satfat_g": 2.397,
+        "potassium_mg": 384.0,
+        "fat_g": 12.35,
+        "carb_g": 0.0,
+        "protein_g": 22.1,
+        "fiber_g": 0.0,
+        "sodium_mg": 61.0,
+        "kcal": 206.0,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/175168/nutrients"
+    },
+    {
+      "id": 169704,
+      "name": "Cooked brown rice",
+      "description": "Rice, brown, long-grain, cooked (Includes foods for USDA's Food Distribution Program)",
+      "group": "grain",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.21,
+      "per100g": {
+        "satfat_g": 0.26,
+        "fiber_g": 1.6,
+        "sodium_mg": 4.0,
+        "protein_g": 2.74,
+        "fat_g": 0.97,
+        "carb_g": 25.58,
+        "kcal": 123.0,
+        "sugars_g": 0.24,
+        "potassium_mg": 86.0,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/169704/nutrients"
+    },
+    {
+      "id": 168917,
+      "name": "Cooked quinoa",
+      "description": "Quinoa, cooked",
+      "group": "grain",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.39,
+      "per100g": {
+        "protein_g": 4.4,
+        "fiber_g": 2.8,
+        "sodium_mg": 7.0,
+        "fat_g": 1.92,
+        "potassium_mg": 172.0,
+        "carb_g": 21.3,
+        "kcal": 120.0,
+        "satfat_g": 0.231,
+        "sugars_g": 0.87,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/168917/nutrients"
+    },
+    {
+      "id": 169967,
+      "name": "Cooked broccoli, unsalted",
+      "description": "Broccoli, cooked, boiled, drained, without salt",
+      "group": "vegetable",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.47,
+      "per100g": {
+        "fat_g": 0.41,
+        "sugars_g": 1.39,
+        "potassium_mg": 293.0,
+        "fiber_g": 3.3,
+        "sodium_mg": 41.0,
+        "protein_g": 2.38,
+        "carb_g": 7.18,
+        "kcal": 35.0,
+        "satfat_g": 0.079,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/169967/nutrients"
+    },
+    {
+      "id": 170393,
+      "name": "Raw carrots",
+      "description": "Carrots, raw",
+      "group": "vegetable",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.19,
+      "per100g": {
+        "satfat_g": 0.032,
+        "sodium_mg": 69.0,
+        "protein_g": 0.93,
+        "fat_g": 0.24,
+        "potassium_mg": 320.0,
+        "sugars_g": 4.74,
+        "carb_g": 9.58,
+        "kcal": 41.0,
+        "fiber_g": 2.8,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/170393/nutrients"
+    },
+    {
+      "id": 168463,
+      "name": "Cooked spinach, unsalted",
+      "description": "Spinach, cooked, boiled, drained, without salt",
+      "group": "vegetable",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.64,
+      "per100g": {
+        "carb_g": 3.75,
+        "satfat_g": 0.043,
+        "fat_g": 0.26,
+        "sugars_g": 0.43,
+        "potassium_mg": 466.0,
+        "protein_g": 2.97,
+        "fiber_g": 2.4,
+        "sodium_mg": 70.0,
+        "kcal": 23.0,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/168463/nutrients"
+    },
+    {
+      "id": 171413,
+      "name": "Olive oil",
+      "description": "Oil, olive, salad or cooking",
+      "group": "fat",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 1.2,
+      "per100g": {
+        "fat_g": 100.0,
+        "carb_g": 0.0,
+        "kcal": 884.0,
+        "potassium_mg": 1.0,
+        "sodium_mg": 2.0,
+        "protein_g": 0.0,
+        "satfat_g": 13.808,
+        "fiber_g": 0.0,
+        "sugars_g": 0.0,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/171413/nutrients"
+    },
+    {
+      "id": 170567,
+      "name": "Almonds",
+      "description": "Nuts, almonds",
+      "group": "fat",
+      "diet": "plant",
+      "knownAllergens": [
+        "tree nuts"
+      ],
+      "sampleCostPer100g": 1.18,
+      "per100g": {
+        "protein_g": 21.15,
+        "fiber_g": 12.5,
+        "satfat_g": 3.802,
+        "fat_g": 49.93,
+        "carb_g": 21.55,
+        "kcal": 579.0,
+        "potassium_mg": 733.0,
+        "sodium_mg": 1.0,
+        "sugars_g": 4.35,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/170567/nutrients"
+    },
+    {
+      "id": 173944,
+      "name": "Banana",
+      "description": "Bananas, raw",
+      "group": "fruit",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.21,
+      "per100g": {
+        "satfat_g": 0.112,
+        "carb_g": 22.84,
+        "kcal": 89.0,
+        "fiber_g": 2.6,
+        "sodium_mg": 1.0,
+        "protein_g": 1.09,
+        "sugars_g": 12.23,
+        "potassium_mg": 358.0,
+        "fat_g": 0.33,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/173944/nutrients"
+    },
+    {
+      "id": 168483,
+      "name": "Baked sweet potato, unsalted",
+      "description": "Sweet potato, cooked, baked in skin, flesh, without salt",
+      "group": "starch",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.28,
+      "per100g": {
+        "carb_g": 20.71,
+        "kcal": 90.0,
+        "sodium_mg": 36.0,
+        "potassium_mg": 475.0,
+        "fat_g": 0.15,
+        "sugars_g": 6.48,
+        "satfat_g": 0.052,
+        "fiber_g": 3.3,
+        "protein_g": 2.01,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/168483/nutrients"
+    },
+    {
+      "id": 170108,
+      "name": "Raw red bell pepper",
+      "description": "Peppers, sweet, red, raw",
+      "group": "vegetable",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.58,
+      "per100g": {
+        "fiber_g": 2.1,
+        "kcal": 26.0,
+        "satfat_g": 0.059,
+        "sodium_mg": 4.0,
+        "sugars_g": 4.2,
+        "carb_g": 6.03,
+        "protein_g": 0.99,
+        "potassium_mg": 211.0,
+        "fat_g": 0.3,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/170108/nutrients"
+    },
+    {
+      "id": 172470,
+      "name": "Smooth peanut butter, unsalted",
+      "description": "Peanut butter, smooth style, without salt",
+      "group": "fat",
+      "diet": "plant",
+      "knownAllergens": [
+        "peanuts"
+      ],
+      "sampleCostPer100g": 0.39,
+      "per100g": {
+        "sodium_mg": 17.0,
+        "satfat_g": 10.325,
+        "protein_g": 22.21,
+        "fiber_g": 5.0,
+        "sugars_g": 10.49,
+        "potassium_mg": 558.0,
+        "fat_g": 51.36,
+        "carb_g": 22.31,
+        "kcal": 598.0,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/172470/nutrients"
+    },
+    {
+      "id": 167762,
+      "name": "Strawberries, raw",
+      "description": "Strawberries, raw",
+      "group": "fruit",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.65,
+      "per100g": {
+        "fat_g": 0.3,
+        "fiber_g": 2.0,
+        "protein_g": 0.67,
+        "sodium_mg": 1.0,
+        "potassium_mg": 153.0,
+        "sugars_g": 4.89,
+        "carb_g": 7.68,
+        "kcal": 32.0,
+        "satfat_g": 0.015,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/167762/nutrients"
+    },
+    {
+      "id": 170457,
+      "name": "Raw tomato",
+      "description": "Tomatoes, red, ripe, raw, year round average",
+      "group": "vegetable",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.33,
+      "per100g": {
+        "sugars_g": 2.63,
+        "carb_g": 3.89,
+        "kcal": 18.0,
+        "satfat_g": 0.028,
+        "potassium_mg": 237.0,
+        "fat_g": 0.2,
+        "fiber_g": 1.2,
+        "sodium_mg": 5.0,
+        "protein_g": 0.88,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/170457/nutrients"
+    },
+    {
+      "id": 171705,
+      "name": "Raw avocado",
+      "description": "Avocados, raw, all commercial varieties",
+      "group": "fat",
+      "diet": "plant",
+      "knownAllergens": [],
+      "sampleCostPer100g": 0.64,
+      "per100g": {
+        "protein_g": 2.0,
+        "fiber_g": 6.7,
+        "sodium_mg": 7.0,
+        "fat_g": 14.66,
+        "sugars_g": 0.66,
+        "potassium_mg": 485.0,
+        "satfat_g": 2.126,
+        "carb_g": 8.53,
+        "kcal": 160.0,
+        "added_sugars_g": null
+      },
+      "source": "https://fdc.nal.usda.gov/food-details/171705/nutrients"
+    }
+  ]
+}

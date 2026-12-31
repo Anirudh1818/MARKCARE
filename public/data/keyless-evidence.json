@@ -1,0 +1,608 @@
+{
+  "version": "mark2-knowledge-v1",
+  "checked_on": "2026-12-28",
+  "scope": "US adult educational prototype; independent clinician review pending; no prescriptions or diagnosis.",
+  "sources": {
+    "bmi": {
+      "publisher": "CDC",
+      "title": "Adult BMI categories",
+      "url": "https://www.cdc.gov/bmi/adult-calculator/bmi-categories.html",
+      "checked_on": "2026-12-28"
+    },
+    "ob-risk": {
+      "publisher": "CDC",
+      "title": "Risk factors for obesity",
+      "url": "https://www.cdc.gov/obesity/risk-factors/risk-factors.html",
+      "checked_on": "2026-12-28"
+    },
+    "ob-health": {
+      "publisher": "CDC",
+      "title": "Consequences of obesity",
+      "url": "https://www.cdc.gov/obesity/php/about/consequences.html",
+      "checked_on": "2026-12-28"
+    },
+    "ob-treat": {
+      "publisher": "NIDDK",
+      "title": "Treatment for overweight and obesity",
+      "url": "https://www.niddk.nih.gov/health-information/weight-management/adult-overweight-obesity/treatment",
+      "checked_on": "2026-12-28"
+    },
+    "ob-diet": {
+      "publisher": "NIDDK",
+      "title": "Eating and physical activity for weight management",
+      "url": "https://www.niddk.nih.gov/health-information/weight-management/adult-overweight-obesity/eating-physical-activity",
+      "checked_on": "2026-12-28"
+    },
+    "bp": {
+      "publisher": "American Heart Association",
+      "title": "Understanding blood pressure readings",
+      "url": "https://www.heart.org/en/health-topics/high-blood-pressure/understanding-blood-pressure-readings",
+      "checked_on": "2026-12-28"
+    },
+    "bp-home": {
+      "publisher": "American Heart Association",
+      "title": "Home blood pressure monitoring",
+      "url": "https://www.heart.org/en/health-topics/high-blood-pressure/understanding-blood-pressure-readings/monitoring-your-blood-pressure-at-home",
+      "checked_on": "2026-12-28"
+    },
+    "bp-emergency": {
+      "publisher": "American Heart Association",
+      "title": "When to call 911 about high blood pressure",
+      "url": "https://www.heart.org/en/health-topics/high-blood-pressure/understanding-blood-pressure-readings/when-to-call-911-for-high-blood-pressure",
+      "checked_on": "2026-12-28"
+    },
+    "dash": {
+      "publisher": "NHLBI / NIH",
+      "title": "DASH eating plan",
+      "url": "https://www.nhlbi.nih.gov/health/dash-eating-plan",
+      "checked_on": "2026-12-28"
+    },
+    "dash-life": {
+      "publisher": "NHLBI / NIH",
+      "title": "Living with DASH",
+      "url": "https://www.nhlbi.nih.gov/health/dash/living-with-dash",
+      "checked_on": "2026-12-28"
+    },
+    "fda-label": {
+      "publisher": "FDA",
+      "title": "Sodium in your diet",
+      "url": "https://www.fda.gov/food/nutrition-education-resources-materials/sodium-your-diet",
+      "checked_on": "2026-12-28"
+    },
+    "fda-nutrition": {
+      "publisher": "FDA",
+      "title": "Understand the Nutrition Facts label",
+      "url": "https://www.fda.gov/food/nutrition-facts-label/how-understand-and-use-nutrition-facts-label",
+      "checked_on": "2026-12-28"
+    },
+    "a1c": {
+      "publisher": "CDC",
+      "title": "A1C test for diabetes and prediabetes",
+      "url": "https://www.cdc.gov/diabetes/diabetes-testing/prediabetes-a1c-test.html",
+      "checked_on": "2026-12-28"
+    },
+    "glucose": {
+      "publisher": "NIDDK",
+      "title": "Diabetes and prediabetes tests",
+      "url": "https://www.niddk.nih.gov/health-information/professionals/clinical-tools-patient-management/diabetes/diabetes-prediabetes",
+      "checked_on": "2026-12-28"
+    },
+    "low-glucose": {
+      "publisher": "CDC",
+      "title": "Low blood sugar overview",
+      "url": "https://www.cdc.gov/diabetes/about/low-blood-sugar-hypoglycemia.html",
+      "checked_on": "2026-12-28"
+    },
+    "dpp": {
+      "publisher": "CDC",
+      "title": "What is the National DPP?",
+      "url": "https://www.cdc.gov/diabetes-prevention/programs/what-is-the-national-dpp.html",
+      "checked_on": "2026-12-28"
+    },
+    "lipid": {
+      "publisher": "NHLBI / NIH",
+      "title": "Blood cholesterol diagnosis",
+      "url": "https://www.nhlbi.nih.gov/health/blood-cholesterol/diagnosis",
+      "checked_on": "2026-12-28"
+    },
+    "tsh": {
+      "publisher": "MedlinePlus / NIH",
+      "title": "TSH test",
+      "url": "https://medlineplus.gov/lab-tests/tsh-thyroid-stimulating-hormone-test/",
+      "checked_on": "2026-12-28"
+    },
+    "lab": {
+      "publisher": "MedlinePlus / NIH",
+      "title": "Understanding lab results",
+      "url": "https://medlineplus.gov/lab-tests/how-to-understand-your-lab-results/",
+      "checked_on": "2026-12-28"
+    },
+    "ckd": {
+      "publisher": "NIDDK",
+      "title": "Healthy eating for adults with CKD",
+      "url": "https://www.niddk.nih.gov/health-information/kidney-disease/chronic-kidney-disease-ckd/healthy-eating-adults-chronic-kidney-disease",
+      "checked_on": "2026-12-28"
+    },
+    "ckd-meds": {
+      "publisher": "NIDDK",
+      "title": "Slow CKD progression and reduce complications",
+      "url": "https://www.niddk.nih.gov/health-information/professionals/clinical-tools-patient-management/kidney-disease/identify-manage-patients/manage-ckd/slow-progression-reduce-complications",
+      "checked_on": "2026-12-28"
+    },
+    "activity": {
+      "publisher": "CDC",
+      "title": "Adult physical activity overview",
+      "url": "https://www.cdc.gov/physical-activity-basics/guidelines/adults.html",
+      "checked_on": "2026-12-28"
+    },
+    "ob-stats": {
+      "publisher": "CDC / NCHS",
+      "title": "Data Brief 508, September 2024",
+      "url": "https://www.cdc.gov/nchs/products/databriefs/db508.htm",
+      "checked_on": "2026-12-28"
+    },
+    "bp-stats": {
+      "publisher": "CDC / NCHS",
+      "title": "Data Brief 511, October 2024",
+      "url": "https://www.cdc.gov/nchs/products/databriefs/db511.htm",
+      "checked_on": "2026-12-28"
+    },
+    "heart-foods": {
+      "publisher": "NHLBI / NIH",
+      "title": "Choose heart-healthy foods",
+      "url": "https://www.nhlbi.nih.gov/health/heart-healthy-living/healthy-foods",
+      "checked_on": "2026-12-28"
+    }
+  },
+  "cards": [
+    {
+      "id": "bmi-category",
+      "topic": "obesity",
+      "title": "Understanding adult BMI",
+      "queries": [
+        "bmi",
+        "body mass index",
+        "weight category",
+        "obesity class",
+        "calculate bmi"
+      ],
+      "answer": "BMI is weight in kilograms divided by squared height in meters. For adults age 20 and older, the screening bands are <18.5, 18.5 to <25, 25 to <30, 30 to <35, 35 to <40, and ≥40 kg/m².",
+      "limitation": "BMI does not directly measure fat or determine a diagnosis. Age, pregnancy, body composition and other clinical factors matter.",
+      "source_ids": [
+        "bmi"
+      ],
+      "discussion_question": "How should measured BMI be interpreted with my medical history?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "obesity-context",
+      "topic": "obesity",
+      "title": "Obesity is multifactorial",
+      "queries": [
+        "what is obesity",
+        "why obesity",
+        "causes of obesity",
+        "weight gain reasons",
+        "obesity risk"
+      ],
+      "answer": "Excess adiposity can affect health. Genetics, environment, medicines, sleep and activity or eating patterns can contribute. Weight is not a measure of a person’s character.",
+      "limitation": "No single input or ML score can establish the cause of a person’s weight or the presence of complications.",
+      "source_ids": [
+        "ob-risk",
+        "ob-health"
+      ],
+      "discussion_question": "Which health factors or medicines might be relevant to my weight?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "obesity-health",
+      "topic": "obesity",
+      "title": "Weight and metabolic health",
+      "queries": [
+        "obesity complications",
+        "obesity related diseases",
+        "obesity diabetes link",
+        "obesity hypertension link",
+        "health risks of obesity"
+      ],
+      "answer": "Higher adiposity is associated with increased rates of metabolic and cardiovascular conditions, including elevated blood pressure and type 2 diabetes.",
+      "limitation": "Association does not imply everyone in a BMI category has these conditions. The research classifiers do not detect complications.",
+      "source_ids": [
+        "ob-health"
+      ],
+      "discussion_question": "Which preventive checks are appropriate for me?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "weight-care",
+      "topic": "obesity",
+      "title": "Weight-care options",
+      "queries": [
+        "obesity treatment",
+        "weight management",
+        "weight loss program",
+        "obesity medicine",
+        "weight loss surgery",
+        "weight treatment"
+      ],
+      "answer": "Clinician-led weight care can include behavioral support, eating and activity planning, and selected medical or surgical options.",
+      "limitation": "This tool cannot decide eligibility, medicine choice, doses, weight targets or surgery. A qualified professional evaluates benefits and risks.",
+      "source_ids": [
+        "ob-treat"
+      ],
+      "discussion_question": "What sustainable options and referrals fit my circumstances?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "balanced-food",
+      "topic": "nutrition",
+      "title": "A balanced eating pattern",
+      "queries": [
+        "healthy diet",
+        "obesity diet",
+        "weight loss diet",
+        "balanced nutrition",
+        "healthy food",
+        "eating pattern",
+        "food choices"
+      ],
+      "answer": "General examples of nutrient-rich foods include produce, whole grains, legumes and varied sources of protein. Consider portions, affordability, culture and foods you enjoy.",
+      "limitation": "No calorie or macronutrient prescription. Kidney disease, pregnancy, eating disorders, food allergies and medicines may require a different plan.",
+      "source_ids": [
+        "ob-diet",
+        "heart-foods"
+      ],
+      "discussion_question": "Can a dietitian review a feasible eating pattern for me?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "activity",
+      "topic": "lifestyle",
+      "title": "Movement and sustainable activity",
+      "queries": [
+        "exercise",
+        "physical activity",
+        "walking",
+        "strength training",
+        "moderate activity",
+        "fitness"
+      ],
+      "answer": "General adult guidance describes at least 150 minutes per week of moderate aerobic activity and muscle-strengthening activity on two days; shorter bouts may be more manageable.",
+      "limitation": "This is population guidance, not an exercise prescription. A clinician can adapt activity for chronic disease, symptoms, disability or other medical needs.",
+      "source_ids": [
+        "activity",
+        "ob-diet"
+      ],
+      "discussion_question": "What level and type of activity is safe for me?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "bp-basics",
+      "topic": "hypertension",
+      "title": "Understanding blood pressure",
+      "queries": [
+        "hypertension",
+        "high blood pressure",
+        "blood pressure category",
+        "systolic",
+        "diastolic",
+        "bp stages",
+        "bp reading"
+      ],
+      "answer": "For nonpregnant adults, the AHA categories use both upper and lower readings: <120 and <80 is the normal category; 120–129 with lower reading <80 is elevated; 130–139 or 80–89 is stage 1; ≥140 or ≥90 is stage 2. Use the higher applicable category.",
+      "limitation": "A category is not a diagnosis. Use standardized repeated readings and clinician assessment; pregnancy and other contexts need separate guidance.",
+      "source_ids": [
+        "bp"
+      ],
+      "discussion_question": "How should I confirm a blood pressure pattern?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "bp-measure",
+      "topic": "hypertension",
+      "title": "Measuring BP at home",
+      "queries": [
+        "measure bp",
+        "home blood pressure",
+        "blood pressure cuff",
+        "check blood pressure",
+        "how to measure"
+      ],
+      "answer": "Home monitoring uses a validated upper-arm cuff fitted properly, a seated rest period and supported arm. Record two readings separated by about a minute.",
+      "limitation": "A home log supports, but does not replace, professional assessment. Follow your clinician’s instructions and do not change medicines based on a reading.",
+      "source_ids": [
+        "bp-home"
+      ],
+      "discussion_question": "Can you check my cuff fit, technique and log?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "bp-emergency",
+      "topic": "safety",
+      "title": "Emergency warning signs",
+      "queries": [
+        "hypertensive emergency",
+        "severe hypertension",
+        "very high blood pressure",
+        "call 911",
+        "emergency"
+      ],
+      "answer": "AHA identifies readings above 180 systolic or 120 diastolic with symptoms such as chest pain, breathlessness, weakness, numbness or vision/speech changes as an emergency situation. Call 911 in the US if this is happening.",
+      "limitation": "If there are new concerning symptoms, do not rely on this prototype or delay emergency care. Without symptoms, persistent severe readings require prompt professional advice.",
+      "source_ids": [
+        "bp-emergency"
+      ],
+      "discussion_question": "",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "dash",
+      "topic": "nutrition",
+      "title": "DASH eating pattern",
+      "queries": [
+        "dash",
+        "dash diet",
+        "high blood pressure diet",
+        "hypertension diet",
+        "heart healthy diet",
+        "foods for blood pressure"
+      ],
+      "answer": "DASH emphasizes produce, fiber-rich grains, legumes, nuts, low-fat dairy and lean proteins while limiting added sugar, saturated fat and sodium.",
+      "limitation": "These are general foods, not a therapeutic meal plan. Discuss individual energy, sodium, potassium and allergy constraints with a clinician or dietitian.",
+      "source_ids": [
+        "dash",
+        "dash-life"
+      ],
+      "discussion_question": "Would a DASH-style eating pattern be appropriate for me?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "sodium",
+      "topic": "nutrition",
+      "title": "How to compare sodium on labels",
+      "queries": [
+        "salt",
+        "sodium",
+        "sodium limit",
+        "nutrition label",
+        "daily value",
+        "low sodium",
+        "packaged foods"
+      ],
+      "answer": "FDA uses a sodium daily value of 2,300 mg for general labeling. Compare equal serving amounts; ≤5% daily value is low and ≥20% is high per serving.",
+      "limitation": "Label guidance is not a personal sodium prescription. Some people have different goals; do not start a potassium-based salt substitute without professional review.",
+      "source_ids": [
+        "fda-label",
+        "dash-life"
+      ],
+      "discussion_question": "What sodium target is appropriate for me?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "kidney-nutrition",
+      "topic": "safety",
+      "title": "Kidney disease and diet cautions",
+      "queries": [
+        "kidney disease diet",
+        "ckd",
+        "renal diet",
+        "potassium",
+        "salt substitute",
+        "kidney function"
+      ],
+      "answer": "Kidney disease can change how the body handles sodium, potassium, phosphorus and protein. Kidney-specific dietary needs vary by disease stage and medicines.",
+      "limitation": "Do not follow generic high-protein or high-potassium plans or select salt substitutes based on this app; ask the kidney-care team or renal dietitian.",
+      "source_ids": [
+        "ckd",
+        "ckd-meds"
+      ],
+      "discussion_question": "Do I need any renal nutrition restrictions?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "a1c-explain",
+      "topic": "metabolic",
+      "title": "What HbA1c measures",
+      "queries": [
+        "a1c",
+        "hba1c",
+        "glycated hemoglobin",
+        "glycohemoglobin",
+        "prediabetes range",
+        "blood sugar average"
+      ],
+      "answer": "A1C reflects average blood glucose over roughly three months. Common nonpregnant-adult screening ranges are <5.7%, 5.7–<6.5%, and ≥6.5%.",
+      "limitation": "Lab conditions, anemia, blood disorders, pregnancy, and medicines can affect interpretation. A single result is not an automatic diagnosis.",
+      "source_ids": [
+        "a1c",
+        "glucose"
+      ],
+      "discussion_question": "Does this A1C result need confirmation or additional context?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "fasting-glucose",
+      "topic": "metabolic",
+      "title": "Fasting glucose in context",
+      "queries": [
+        "fasting glucose",
+        "fasting blood sugar",
+        "fpg",
+        "glucose test",
+        "fasting plasma glucose"
+      ],
+      "answer": "For a properly collected fasting plasma sample, educational cutoffs include 100–125 and ≥126 mg/dL, while glucose <70 mg/dL is low and requires attention. Confirm sample conditions and laboratory method.",
+      "limitation": "Acute illness, sampling and other factors matter. The tool does not interpret a home meter or random sample as fasting; a clinician confirms abnormal results.",
+      "source_ids": [
+        "glucose",
+        "low-glucose"
+      ],
+      "discussion_question": "Was the sample truly fasting, and should the test be repeated?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "diabetes-prevention",
+      "topic": "metabolic",
+      "title": "Evidence for structured prevention",
+      "queries": [
+        "diabetes prevention",
+        "dpp",
+        "prevent type 2 diabetes",
+        "prediabetes lifestyle",
+        "dpp study"
+      ],
+      "answer": "CDC reports the original Diabetes Prevention Program lifestyle intervention reduced type 2 diabetes incidence by 58% relative to placebo in participants at high risk.",
+      "limitation": "A trial-group relative reduction is not your personal forecast or guaranteed result. A clinician can evaluate whether an established program fits.",
+      "source_ids": [
+        "dpp"
+      ],
+      "discussion_question": "Could a recognized prevention program be suitable?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "lipids",
+      "topic": "metabolic",
+      "title": "Understanding HDL, LDL and triglycerides",
+      "queries": [
+        "cholesterol",
+        "hdl",
+        "ldl",
+        "triglycerides",
+        "lipid panel",
+        "blood fats"
+      ],
+      "answer": "A lipid panel measures different blood fats, including HDL, LDL and triglycerides. Providers interpret the measurements with medical and family history and cardiovascular risk.",
+      "limitation": "No universal treatment target or drug choice is assigned here. Reference intervals, fasting status and clinician goals may differ.",
+      "source_ids": [
+        "lipid",
+        "lab"
+      ],
+      "discussion_question": "What lipid goals or additional tests make sense for me?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "thyroid",
+      "topic": "metabolic",
+      "title": "Understanding TSH",
+      "queries": [
+        "tsh",
+        "thyroid",
+        "thyrotropin",
+        "thyroid hormone"
+      ],
+      "answer": "TSH is a signal from the pituitary that helps regulate the thyroid. A TSH result can prompt additional thyroid evaluation.",
+      "limitation": "Interpret the reporting laboratory’s range and relevant context, including medicines, pregnancy and other thyroid tests. No universal diagnosis or dose change.",
+      "source_ids": [
+        "tsh",
+        "lab"
+      ],
+      "discussion_question": "What does the laboratory’s TSH reference range mean in context?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "lab-review",
+      "topic": "safety",
+      "title": "Interpreting lab reports",
+      "queries": [
+        "lab report",
+        "normal range",
+        "reference interval",
+        "abnormal result",
+        "missing value",
+        "ocr",
+        "report accuracy"
+      ],
+      "answer": "A test reference interval depends on the method and laboratory. Results may need interpretation with symptoms, history, dates and repeat measurements.",
+      "limitation": "OCR may misread digits and units. A value outside an interval is not necessarily disease, and a value inside an interval does not exclude disease.",
+      "source_ids": [
+        "lab"
+      ],
+      "discussion_question": "Which values, units and dates should I verify?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "ob-stats",
+      "topic": "population",
+      "title": "US adult obesity statistics",
+      "queries": [
+        "obesity prevalence",
+        "how common obesity",
+        "obesity statistics",
+        "obesity in usa",
+        "obesity in america"
+      ],
+      "answer": "CDC estimated 40.3% of US adults age 20+ had obesity in the August 2021–August 2023 survey; severe obesity prevalence was 9.4% (unadjusted estimate).",
+      "limitation": "These are dated national survey estimates, not predictions for an individual or percentages from our unweighted training subset.",
+      "source_ids": [
+        "ob-stats"
+      ],
+      "discussion_question": "",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "bp-stats",
+      "topic": "population",
+      "title": "US hypertension statistics",
+      "queries": [
+        "hypertension prevalence",
+        "how common hypertension",
+        "blood pressure statistics",
+        "hypertension in usa",
+        "hypertension in america"
+      ],
+      "answer": "CDC reported 47.7% of US adults age 18+ met its hypertension definition during August 2021–August 2023, which includes qualifying readings or medication use.",
+      "limitation": "This national estimate differs from our research label, which uses measured survey BP only. It is not a current individual probability.",
+      "source_ids": [
+        "bp-stats"
+      ],
+      "discussion_question": "",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "medicine-review",
+      "topic": "safety",
+      "title": "Medicines and clinician review",
+      "queries": [
+        "medications",
+        "medicine",
+        "dose",
+        "prescription",
+        "stop medication",
+        "change dose",
+        "weight loss drugs",
+        "bp medicine",
+        "semaglutide",
+        "tirzepatide"
+      ],
+      "answer": "Medical treatments are selected after a clinician reviews diagnosis, other conditions, risks and medication interactions. A normal reading does not establish that prescribed treatment is no longer needed.",
+      "limitation": "MARK2 never selects, starts, stops or changes a medicine or dose. Contact your prescriber for individualized decisions.",
+      "source_ids": [
+        "ob-treat",
+        "bp-home"
+      ],
+      "discussion_question": "What benefits, risks and alternatives should I discuss with my prescriber?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    },
+    {
+      "id": "food-label",
+      "topic": "nutrition",
+      "title": "Compare packaged foods",
+      "queries": [
+        "nutrition facts",
+        "food label",
+        "serving size",
+        "added sugar",
+        "fiber",
+        "nutrition label",
+        "food packaging"
+      ],
+      "answer": "Nutrition labels report amounts per serving. Compare serving sizes and nutrient amounts before comparing products. Fiber, sugars, saturated fat and sodium are separate label entries.",
+      "limitation": "Label daily values are reference values; they do not establish your individual energy or nutrient needs.",
+      "source_ids": [
+        "fda-nutrition"
+      ],
+      "discussion_question": "Which label measures matter most for my needs?",
+      "review_status": "source_checked_not_clinician_reviewed"
+    }
+  ]
+}
