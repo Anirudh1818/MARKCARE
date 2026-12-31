@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   MARK2_AUTH_SPECIALTIES,
+  getFirebaseConfig,
   useAuth,
   type AuthRole,
   type DoctorConsultMode,
@@ -423,7 +424,15 @@ export const AuthModal: React.FC = () => {
           </p>
         </form>
 
-        <p className="auth-footnote">
+        <div style={{ display: "flex", justifyContent: "center", marginTop: 12 }}>
+          <span className={`badge ${firebaseConfigured ? "badge-emerald" : "badge-neutral"}`}>
+            {firebaseConfigured
+              ? `● Cloud Sync: Firebase (${getFirebaseConfig().projectId || "markcare-69e63"})`
+              : "Local Mode (Offline)"}
+          </span>
+        </div>
+
+        <p className="auth-footnote" style={{ marginTop: 8 }}>
           {firebaseConfigured
             ? "Secured with Firebase Auth. Raw lab files & OCR text stay strictly inside your browser — only de-identified structured summaries sync when signed in."
             : "Accounts are stored locally in this browser until Firebase cloud sync is configured. Your medical files stay private on your device."}

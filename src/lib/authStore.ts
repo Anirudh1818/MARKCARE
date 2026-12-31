@@ -102,16 +102,35 @@ export function isFirebaseConfigured(): boolean {
 function friendlyFirebaseAuthError(err: unknown): string {
   const code =
     err && typeof err === "object" && "code" in err ? String((err as { code: unknown }).code) : "";
-  if (code.includes("email-already-in-use")) return "An account with this email already exists. Please sign in instead.";
-  if (code.includes("invalid-email")) return "Please enter a valid email address.";
-  if (code.includes("weak-password")) return "Password must be at least 6 characters.";
-  if (code.includes("user-not-found") || code.includes("invalid-credential") || code.includes("wrong-password")) {
-    return "Incorrect email or password. Please try again.";
+  const suffix = code ? ` (${code})` : "";
+  if (code.includes("email-already-in-use")) {
+    return `An account with this email already exists. Please sign in instead.${suffix}`;
   }
-  if (code.includes("popup-closed-by-user")) return "Google sign-in popup was closed before completing.";
-  if (code.includes("popup-blocked")) return "Browser blocked the Google sign-in popup. Please allow popups for this site.";
-  if (code.includes("operation-not-allowed")) return "This sign-in method isn't enabled in Firebase Console yet.";
-  return err instanceof Error ? err.message : "Authentication failed. Please try again.";
+  if (code.includes("invalid-email")) {
+    return `Please enter a valid email address.${suffix}`;
+  }
+  if (code.includes("weak-password")) {
+    return `Password must be at least 6 characters.${suffix}`;
+  }
+  if (code.includes("user-not-found") || code.includes("invalid-credential") || code.includes("wrong-password")) {
+    return `Incorrect email or password. Please try again.${suffix}`;
+  }
+  if (code.includes("unauthorized-domain")) {
+    return `This domain is not authorized in Firebase Authentication Settings.${suffix}`;
+  }
+  if (code.includes("popup-closed-by-user")) {
+    return `Google sign-in popup was closed before completing.${suffix}`;
+  }
+  if (code.includes("popup-blocked")) {
+    return `Browser blocked the Google sign-in popup. Please allow popups for this site.${suffix}`;
+  }
+  if (code.includes("operation-not-allowed")) {
+    return `This sign-in method isn't enabled in Firebase Console yet.${suffix}`;
+  }
+  if (code.includes("permission-denied")) {
+    return `Permission denied by Firestore rules. Confirm the latest rules are published.${suffix}`;
+  }
+  return err instanceof Error ? `${err.message}${suffix}` : `Authentication failed. Please try again.${suffix}`;
 }
 
 async function upsertFirestoreUserProfile(
@@ -675,50 +694,60 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const createAccount = useCallback(async (input: CreateAccountInput): Promise<AuthResult> => {
     if (firebaseConfigured) {
       const auth = getFirebaseAuth();
-      if (auth) {
-        try {
-          const fullName = input.fullName.trim();
-          const email = normalizeEmail(input.email);
-          if (fullName.length < 2) return { ok: false, error: "Please enter your full name." };
-          if (!isValidEmail(email)) return { ok: false, error: "Please enter a valid email address." };
-          if (input.password.length < 6) return { ok: false, error: "Password must be at least 6 characters." };
+      if (!auth) {
+        return {
+          ok: false,
+          error: "Firebase Auth failed to initialize. Check your browser settings and reload.",
+        };
+      }
+      try {
+        const fullName = input.fullName.trim();
+        const email = normalizeEmail(input.email);
+        if (fullName.length < 2) return { ok: false, error: "Please enter your full name." };
+        if (!isValidEmail(email)) return { ok: false, error: "Please enter a valid email address." };
+        if (input.password.length < 6) return { ok: false, error: "Password must be at least 6 characters." };
 
-          const cred = await createUserWithEmailAndPassword(auth, email, input.password);
-          await firebaseUpdateProfile(cred.user, { displayName: fullName });
-          if (input.role === "doctor") {
-            try {
-              await sendEmailVerification(cred.user);
-            } catch {
-              // Non-blocking if email rate-limited
-            }
+        const cred = await createUserWithEmailAndPassword(auth, email, input.password);
+        await firebaseUpdateProfile(cred.user, { displayName: fullName });
+        if (input.role === "doctor") {
+          try {
+            await sendEmailVerification(cred.user);
+          } catch {
+            // Non-blocking if email rate-limited
           }
-          const newUser: AuthUser = {
-            id: cred.user.uid,
-            fullName,
-            email,
-            role: input.role,
-            specialty: input.role === "doctor" ? input.specialty?.trim() || "Internal Medicine" : undefined,
-            clinicName: input.role === "doctor" ? input.clinicName?.trim() || undefined : undefined,
-            licenseNumber: input.role === "doctor" ? input.licenseNumber?.trim() || undefined : undefined,
-            city: input.role === "doctor" ? input.city?.trim() || undefined : undefined,
-            state: input.role === "doctor" ? input.state?.trim().toUpperCase() || undefined : undefined,
-            zip: input.role === "doctor" ? input.zip?.trim() || undefined : undefined,
-            consultationMode: input.role === "doctor" ? input.consultationMode || "Both" : undefined,
-            emailVerified: cred.user.emailVerified,
-            createdAt: new Date().toISOString(),
-            authProvider: "firebase",
-          };
-          await upsertFirestoreUserProfile(newUser);
-          setUser(newUser);
+        }
+        const newUser: AuthUser = {
+          id: cred.user.uid,
+          fullName,
+          email,
+          role: input.role,
+          specialty: input.role === "doctor" ? input.specialty?.trim() || "Internal Medicine" : undefined,
+          clinicName: input.role === "doctor" ? input.clinicName?.trim() || undefined : undefined,
+          licenseNumber: input.role === "doctor" ? input.licenseNumber?.trim() || undefined : undefined,
+          city: input.role === "doctor" ? input.city?.trim() || undefined : undefined,
+          state: input.role === "doctor" ? input.state?.trim().toUpperCase() || undefined : undefined,
+          zip: input.role === "doctor" ? input.zip?.trim() || undefined : undefined,
+          consultationMode: input.role === "doctor" ? input.consultationMode || "Both" : undefined,
+          emailVerified: cred.user.emailVerified,
+          createdAt: new Date().toISOString(),
+          authProvider: "firebase",
+        };
+        const profileRes = await upsertFirestoreUserProfile(newUser);
+        setUser(newUser);
+        if (!profileRes.ok) {
+          setAuthToast(
+            `Account created in Firebase Auth, but profile sync returned: ${profileRes.error}`
+          );
+        } else {
           setAuthToast(
             newUser.role === "doctor" && !newUser.emailVerified
               ? `Account created! Please check ${email} to verify your doctor account.`
               : `Welcome, ${newUser.fullName.split(" ")[0]}! Signed in as ${newUser.role === "doctor" ? "Doctor" : "Patient"}.`
           );
-          return { ok: true, user: newUser };
-        } catch (err) {
-          return { ok: false, error: friendlyFirebaseAuthError(err) };
         }
+        return { ok: true, user: newUser };
+      } catch (err) {
+        return { ok: false, error: friendlyFirebaseAuthError(err) };
       }
     }
     const res = await createLocalAccount(input);
@@ -732,50 +761,60 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
     if (firebaseConfigured) {
       const auth = getFirebaseAuth();
-      if (auth) {
-        try {
-          const cleanEmail = normalizeEmail(email);
-          if (!isValidEmail(cleanEmail)) return { ok: false, error: "Please enter a valid email address." };
-          const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
-          const remote = await loadFirestoreUserProfile(cred.user.uid);
-          const mapped: AuthUser = {
-            id: cred.user.uid,
-            fullName: remote?.fullName || cred.user.displayName || cleanEmail.split("@")[0],
-            email: cred.user.email || cleanEmail,
-            role: remote?.role === "doctor" ? "doctor" : "patient",
-            specialty: remote?.specialty,
-            clinicName: remote?.clinicName,
-            licenseNumber: remote?.licenseNumber,
-            city: remote?.city,
-            state: remote?.state,
-            zip: remote?.zip,
-            consultationMode: remote?.consultationMode,
-            emailVerified: cred.user.emailVerified,
-            createdAt: remote?.createdAt || new Date().toISOString(),
-            authProvider: "firebase",
-          };
-          setUser(mapped);
-          if (mapped.role === "doctor" && mapped.emailVerified) {
-            cacheRegisteredDoctorLocally(mapped);
-            void upsertDoctorDirectoryCloud({
-              id: mapped.id,
-              fullName: mapped.fullName,
-              specialty: mapped.specialty || "Internal Medicine",
-              clinicName: mapped.clinicName,
-              licenseNumber: mapped.licenseNumber,
-              city: mapped.city,
-              state: mapped.state,
-              zip: mapped.zip,
-              doctorEmail: mapped.email,
-              consultationMode: mapped.consultationMode || "Both",
-              createdAt: mapped.createdAt,
-            });
-          }
-          setAuthToast(`Welcome back, ${mapped.fullName.split(" ")[0]}!`);
-          return { ok: true, user: mapped };
-        } catch (err) {
-          return { ok: false, error: friendlyFirebaseAuthError(err) };
+      if (!auth) {
+        return {
+          ok: false,
+          error: "Firebase Auth failed to initialize. Check your browser settings and reload.",
+        };
+      }
+      try {
+        const cleanEmail = normalizeEmail(email);
+        if (!isValidEmail(cleanEmail)) return { ok: false, error: "Please enter a valid email address." };
+        const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+        const remote = await loadFirestoreUserProfile(cred.user.uid);
+        const mapped: AuthUser = {
+          id: cred.user.uid,
+          fullName: remote?.fullName || cred.user.displayName || cleanEmail.split("@")[0],
+          email: cred.user.email || cleanEmail,
+          role: remote?.role === "doctor" ? "doctor" : "patient",
+          specialty: remote?.specialty,
+          clinicName: remote?.clinicName,
+          licenseNumber: remote?.licenseNumber,
+          city: remote?.city,
+          state: remote?.state,
+          zip: remote?.zip,
+          consultationMode: remote?.consultationMode,
+          emailVerified: cred.user.emailVerified,
+          createdAt: remote?.createdAt || new Date().toISOString(),
+          authProvider: "firebase",
+        };
+        setUser(mapped);
+        if (mapped.role === "doctor" && mapped.emailVerified) {
+          cacheRegisteredDoctorLocally(mapped);
+          void upsertDoctorDirectoryCloud({
+            id: mapped.id,
+            uid: mapped.id,
+            doctorUid: mapped.id,
+            name: mapped.fullName,
+            fullName: mapped.fullName,
+            specialty: mapped.specialty || "Internal Medicine",
+            clinicName: mapped.clinicName,
+            licenseNumber: mapped.licenseNumber,
+            city: mapped.city,
+            state: mapped.state,
+            zip: mapped.zip,
+            email: mapped.email,
+            doctorEmail: mapped.email,
+            consultationMode: mapped.consultationMode || "Both",
+            emailVerified: true,
+            createdAt: mapped.createdAt,
+            updatedAt: new Date().toISOString(),
+          });
         }
+        setAuthToast(`Welcome back, ${mapped.fullName.split(" ")[0]}!`);
+        return { ok: true, user: mapped };
+      } catch (err) {
+        return { ok: false, error: friendlyFirebaseAuthError(err) };
       }
     }
     const res = await signInLocalAccount(email, password);
