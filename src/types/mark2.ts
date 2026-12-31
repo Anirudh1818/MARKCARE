@@ -6,7 +6,8 @@ export type WorkspaceRoute =
   | "doctors"
   | "messages"
   | "assistant"
-  | "clinician";
+  | "clinician"
+  | "doctor-login";
 
 export type HealthFocus =
   | "Obesity & weight care"

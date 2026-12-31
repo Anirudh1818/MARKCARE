@@ -5,6 +5,7 @@ import { useAuth } from "./lib/authStore";
 import { fetchWorkspaceFromCloud, syncWorkspaceToCloud } from "./lib/firestoreSync";
 import { AssistantPage } from "./pages/AssistantPage";
 import { ClinicianPortalPage } from "./pages/ClinicianPortalPage";
+import { DoctorLoginPage } from "./pages/DoctorLoginPage";
 import { DoctorsPage } from "./pages/DoctorsPage";
 import { MessagesAccessPage } from "./pages/MessagesAccessPage";
 import { NutritionPage } from "./pages/NutritionPage";
@@ -23,6 +24,7 @@ const VALID_ROUTES: WorkspaceRoute[] = [
   "messages",
   "assistant",
   "clinician",
+  "doctor-login",
 ];
 
 function readRouteFromHash(): WorkspaceRoute {
@@ -160,6 +162,7 @@ export const App: React.FC = () => {
         )}
         {route === "assistant" && <AssistantPage navigate={navigate} />}
         {route === "clinician" && <ClinicianPortalPage navigate={navigate} />}
+        {route === "doctor-login" && <DoctorLoginPage navigate={navigate} />}
       </Shell>
     </ErrorBoundary>
   );

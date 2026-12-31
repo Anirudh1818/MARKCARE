@@ -610,6 +610,7 @@ export interface AuthModalState {
   open: boolean;
   tab: "signin" | "signup";
   defaultRole: AuthRole;
+  lockRole?: boolean;
 }
 
 interface AuthContextValue {
@@ -618,7 +619,7 @@ interface AuthContextValue {
   authModal: AuthModalState;
   authToast: string;
   clearAuthToast: () => void;
-  openAuthModal: (tab?: "signin" | "signup", defaultRole?: AuthRole) => void;
+  openAuthModal: (tab?: "signin" | "signup", defaultRole?: AuthRole, lockRole?: boolean) => void;
   closeAuthModal: () => void;
   createAccount: (input: CreateAccountInput) => Promise<AuthResult>;
   signIn: (email: string, password: string) => Promise<AuthResult>;
@@ -643,6 +644,7 @@ interface AuthContextValue {
     >
   ) => AuthResult;
   signOut: () => void;
+  signOutAsync: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -702,9 +704,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.clearTimeout(t);
   }, [authToast]);
 
-  const openAuthModal = useCallback((tab: "signin" | "signup" = "signin", defaultRole: AuthRole = "patient") => {
-    setAuthModal({ open: true, tab, defaultRole });
-  }, []);
+  const openAuthModal = useCallback(
+    (tab: "signin" | "signup" = "signin", defaultRole: AuthRole = "patient", lockRole = false) => {
+      setAuthModal({ open: true, tab, defaultRole, lockRole });
+    },
+    []
+  );
 
   const closeAuthModal = useCallback(() => {
     setAuthModal((prev) => ({ ...prev, open: false }));
@@ -914,15 +919,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [user]
   );
 
-  const signOut = useCallback(() => {
+  const signOutAsync = useCallback(async () => {
     if (firebaseConfigured) {
       const auth = getFirebaseAuth();
-      if (auth) void firebaseSignOut(auth);
+      if (auth) {
+        try {
+          await firebaseSignOut(auth);
+        } catch {
+          // ignore sign-out error and still clear local state
+        }
+      }
     }
     signOutLocalSession();
     setUser(null);
-    setAuthToast("Signed out safely. Your saved lab reports and charts remain on this device.");
   }, [firebaseConfigured]);
+
+  const signOut = useCallback(() => {
+    void signOutAsync();
+    setAuthToast("Signed out safely. Your saved lab reports and charts remain on this device.");
+  }, [signOutAsync]);
 
   const resendVerificationEmail = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
     const auth = getFirebaseAuth();
@@ -1013,6 +1028,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         publishDoctorToDirectory,
         updateAccount,
         signOut,
+        signOutAsync,
       },
     },
     children

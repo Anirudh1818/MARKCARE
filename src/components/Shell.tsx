@@ -28,6 +28,7 @@ const ROUTE_TITLES: Record<WorkspaceRoute, string> = {
   messages: "Messages & access",
   assistant: "MarkCare assistant",
   clinician: "MarkCare Clinician Portal",
+  "doctor-login": "Doctor Login",
 };
 
 const DOCTOR_NAV_ITEMS: Array<{ route: WorkspaceRoute; label: string; icon: string }> = [
@@ -169,6 +170,17 @@ export const Shell: React.FC<Props> = ({
         </nav>
 
         <div className="sidebar-footer">
+          {!isDoctorPortal && (
+            <button
+              type="button"
+              className="clinician-portal-btn"
+              onClick={() => openAuthModal("signin", "doctor", true)}
+            >
+              <span>Doctor Login</span>
+              <span aria-hidden="true">↗</span>
+            </button>
+          )}
+
           <button
             type="button"
             className="status-pill-btn"
@@ -295,14 +307,14 @@ export const Shell: React.FC<Props> = ({
                 <button
                   type="button"
                   className="header-doctors-btn"
-                  onClick={() => openAuthModal("signin", "doctor")}
+                  onClick={() => openAuthModal("signin", "doctor", true)}
                 >
-                  For Doctors
+                  Doctor Login
                 </button>
                 <button
                   type="button"
                   className="header-signin-btn"
-                  onClick={() => openAuthModal("signin", "patient")}
+                  onClick={() => openAuthModal("signin", "patient", false)}
                 >
                   Sign in
                 </button>

@@ -10,8 +10,11 @@ import { useWorkspace } from "../store/workspaceStore";
 import { US_EMERGENCY_AREAS } from "../types/mark2";
 
 export const AuthModal: React.FC = () => {
-  const { authModal, closeAuthModal, signIn, signInWithGoogle, createAccount, firebaseConfigured } = useAuth();
+  const { user, authModal, closeAuthModal, signIn, signInWithGoogle, createAccount, signOutAsync, firebaseConfigured } = useAuth();
   const { state, updateProfile } = useWorkspace();
+
+  const isDoctorLocked = Boolean(authModal.lockRole && authModal.defaultRole === "doctor");
+  const isSwitchingFromPatient = user?.role === "patient" && isDoctorLocked;
 
   const [tab, setTab] = useState<"signin" | "signup">(authModal.tab);
   const [role, setRole] = useState<AuthRole>(authModal.defaultRole);
@@ -34,12 +37,18 @@ export const AuthModal: React.FC = () => {
     if (authModal.open) {
       setTab(authModal.tab);
       setRole(authModal.defaultRole);
+      setFullName("");
+      setEmail("");
       setError("");
       setPassword("");
       setConfirmPassword("");
+      setClinicName("");
+      setLicenseNumber("");
+      setDocCity("");
+      setDocZip("");
       setShowPw(false);
     }
-  }, [authModal.open, authModal.tab, authModal.defaultRole]);
+  }, [authModal.open, authModal.tab, authModal.defaultRole, authModal.lockRole]);
 
   useEffect(() => {
     if (!authModal.open) return;
@@ -64,6 +73,9 @@ export const AuthModal: React.FC = () => {
     setError("");
     setSubmitting(true);
     try {
+      if (isSwitchingFromPatient) {
+        await signOutAsync();
+      }
       if (tab === "signin") {
         const res = await signIn(email, password);
         if (!res.ok) {
@@ -185,30 +197,38 @@ export const AuthModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="auth-form">
+          {isSwitchingFromPatient && (
+            <div className="callout callout-amber small" role="status" style={{ margin: "0 0 12px" }}>
+              Switching to Doctor Login will sign out your current Patient session.
+            </div>
+          )}
+
           {tab === "signup" && (
             <>
-              <div className="auth-role-grid" role="radiogroup" aria-label="Account role">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={role === "patient"}
-                  className={`auth-role-pill${role === "patient" ? " active" : ""}`}
-                  onClick={() => setRole("patient")}
-                >
-                  <strong>Patient</strong>
-                  <span className="small muted">Personal health workspace</span>
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={role === "doctor"}
-                  className={`auth-role-pill${role === "doctor" ? " active" : ""}`}
-                  onClick={() => setRole("doctor")}
-                >
-                  <strong>Doctor / Clinician</strong>
-                  <span className="small muted">Review shared reports &amp; reply</span>
-                </button>
-              </div>
+              {!isDoctorLocked && (
+                <div className="auth-role-grid" role="radiogroup" aria-label="Account role">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={role === "patient"}
+                    className={`auth-role-pill${role === "patient" ? " active" : ""}`}
+                    onClick={() => setRole("patient")}
+                  >
+                    <strong>Patient</strong>
+                    <span className="small muted">Personal health workspace</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={role === "doctor"}
+                    className={`auth-role-pill${role === "doctor" ? " active" : ""}`}
+                    onClick={() => setRole("doctor")}
+                  >
+                    <strong>Doctor / Clinician</strong>
+                    <span className="small muted">Review shared reports &amp; reply</span>
+                  </button>
+                </div>
+              )}
 
               <label className="field">
                 Full name
@@ -381,7 +401,10 @@ export const AuthModal: React.FC = () => {
                 setError("");
                 setSubmitting(true);
                 try {
-                  const res = await signInWithGoogle(role);
+                  if (isSwitchingFromPatient) {
+                    await signOutAsync();
+                  }
+                  const res = await signInWithGoogle(isDoctorLocked ? "doctor" : role);
                   if (!res.ok) {
                     setError(res.error || "Google sign-in failed.");
                     return;
