@@ -13,14 +13,15 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { getAccurateReportFocusLabel } from "../store/selectors";
-import type {
-  AccessPermission,
-  CareMessage,
-  ClinicianListing,
-  NutritionChart,
-  PatientProfile,
-  ReviewedReport,
-  WorkspaceState,
+import {
+  US_EMERGENCY_AREAS,
+  type AccessPermission,
+  type CareMessage,
+  type ClinicianListing,
+  type NutritionChart,
+  type PatientProfile,
+  type ReviewedReport,
+  type WorkspaceState,
 } from "../types/mark2";
 import { getFirebaseDb } from "./firebase";
 
@@ -515,7 +516,9 @@ export function subscribeCareMessagesCloud(
 
 export interface PublicDoctorDirectoryEntry {
   id: string;
+  uid?: string;
   doctorUid?: string;
+  name?: string;
   fullName: string;
   specialty: string;
   clinicName?: string;
@@ -523,40 +526,58 @@ export interface PublicDoctorDirectoryEntry {
   city?: string;
   state?: string;
   zip?: string;
+  email?: string;
   doctorEmail?: string;
   consultationMode: "Telehealth" | "In-person" | "Both";
+  emailVerified?: boolean;
   createdAt: string;
+  updatedAt?: string;
+}
+
+/**
+ * Builds the canonical Firestore `doctors/{uid}` document payload matching every rule condition.
+ */
+export function buildDoctorDirectoryPayload(
+  entry: PublicDoctorDirectoryEntry
+): Record<string, unknown> {
+  const uid = (entry.doctorUid || entry.uid || entry.id).trim();
+  const cleanName = (entry.fullName || entry.name || "").trim().slice(0, 120);
+  const cleanEmail = (entry.doctorEmail || entry.email || "").trim().toLowerCase().slice(0, 254);
+  const now = new Date().toISOString();
+  return stripUndefined({
+    id: uid,
+    uid,
+    doctorUid: uid,
+    name: cleanName,
+    fullName: cleanName,
+    specialty: (entry.specialty || "Internal Medicine").trim().slice(0, 120),
+    licenseNumber: (entry.licenseNumber || "").trim().slice(0, 60),
+    city: (entry.city || "").trim().slice(0, 80),
+    state: (entry.state || "").trim().slice(0, 40),
+    zip: (entry.zip || "").trim().slice(0, 12),
+    clinicName: (entry.clinicName || "").trim().slice(0, 160),
+    ...(cleanEmail ? { email: cleanEmail, doctorEmail: cleanEmail } : {}),
+    consultationMode: entry.consultationMode || "Both",
+    emailVerified: entry.emailVerified !== false,
+    createdAt: entry.createdAt || now,
+    updatedAt: entry.updatedAt || now,
+  });
 }
 
 /**
  * Publishes a verified doctor's public directory card to Firestore `doctors/{uid}`
  * so patients can find them in "Find a doctor" across devices.
  */
-export async function upsertDoctorDirectoryCloud(entry: PublicDoctorDirectoryEntry): Promise<CloudOpResult> {
+export async function upsertDoctorDirectoryCloud(
+  entry: PublicDoctorDirectoryEntry
+): Promise<CloudOpResult> {
   const db = getFirebaseDb();
-  if (!db || !entry.id) return { ok: false, error: "Firebase not configured." };
+  const uid = (entry.doctorUid || entry.uid || entry.id || "").trim();
+  if (!db) return { ok: false, error: "Firebase is not configured." };
+  if (!uid) return { ok: false, error: "Missing doctor UID." };
   try {
-    await setDoc(
-      doc(db, "doctors", entry.id),
-      stripUndefined({
-        id: entry.id,
-        fullName: entry.fullName.trim().slice(0, 120),
-        specialty: (entry.specialty || "Internal Medicine").trim().slice(0, 120),
-        ...(entry.clinicName?.trim() ? { clinicName: entry.clinicName.trim().slice(0, 160) } : {}),
-        ...(entry.licenseNumber?.trim()
-          ? { licenseNumber: entry.licenseNumber.trim().slice(0, 60) }
-          : {}),
-        ...(entry.city?.trim() ? { city: entry.city.trim().slice(0, 80) } : {}),
-        ...(entry.state?.trim() ? { state: entry.state.trim().toUpperCase().slice(0, 10) } : {}),
-        ...(entry.zip?.trim() ? { zip: entry.zip.trim().slice(0, 12) } : {}),
-        ...(entry.doctorEmail?.trim()
-          ? { doctorEmail: entry.doctorEmail.trim().toLowerCase().slice(0, 254) }
-          : {}),
-        consultationMode: entry.consultationMode,
-        createdAt: entry.createdAt,
-      }),
-      { merge: true }
-    );
+    const payload = buildDoctorDirectoryPayload(entry);
+    await setDoc(doc(db, "doctors", uid), payload, { merge: true });
     return { ok: true };
   } catch (err) {
     return { ok: false, error: readableError(err, "Could not publish doctor listing.") };
@@ -565,7 +586,9 @@ export async function upsertDoctorDirectoryCloud(entry: PublicDoctorDirectoryEnt
 
 export function publicDoctorToListing(entry: PublicDoctorDirectoryEntry): ClinicianListing {
   const license = entry.licenseNumber?.trim();
-  const realUid = (entry.doctorUid || entry.id).trim();
+  const realUid = (entry.doctorUid || entry.uid || entry.id).trim();
+  const displayName = (entry.fullName || entry.name || "Clinician").trim();
+  const email = (entry.doctorEmail || entry.email || "").trim().toLowerCase() || undefined;
   const bioParts = [
     entry.clinicName?.trim()
       ? `Registered MarkCare clinician at ${entry.clinicName.trim()}.`
@@ -577,7 +600,7 @@ export function publicDoctorToListing(entry: PublicDoctorDirectoryEntry): Clinic
   return {
     id: realUid,
     doctorUid: realUid,
-    name: entry.fullName,
+    name: displayName,
     credential: license ? `Lic/NPI ${license}` : "MD",
     specialty: entry.specialty || "Internal Medicine",
     careFocuses: [
@@ -595,26 +618,34 @@ export function publicDoctorToListing(entry: PublicDoctorDirectoryEntry): Clinic
     bio: bioParts.join(" "),
     isPrototypeListing: false,
     isRegisteredDoctor: true,
-    doctorEmail: entry.doctorEmail?.trim().toLowerCase() || undefined,
+    doctorEmail: email,
   };
 }
 
-export async function fetchRegisteredDoctorsCloud(): Promise<ClinicianListing[]> {
+export async function fetchRegisteredDoctorsCloud(): Promise<{
+  doctors: ClinicianListing[];
+  error?: string;
+}> {
   const db = getFirebaseDb();
-  if (!db) return [];
+  if (!db) return { doctors: [] };
   try {
     const snap = await getDocs(collection(db, "doctors"));
-    return snap.docs
+    const doctors = snap.docs
       .map((d) => ({ ...(d.data() as PublicDoctorDirectoryEntry), id: d.id, doctorUid: d.id }))
-      .filter((d) => d && d.id && d.fullName)
+      .filter((d) => d && d.id && (d.fullName || d.name))
       .map(publicDoctorToListing);
-  } catch {
-    return [];
+    return { doctors };
+  } catch (err) {
+    return {
+      doctors: [],
+      error: readableError(err, "Unable to read registered doctors from Firestore."),
+    };
   }
 }
 
 export function subscribeRegisteredDoctorsCloud(
-  onDoctors: (doctors: ClinicianListing[]) => void
+  onDoctors: (doctors: ClinicianListing[]) => void,
+  onError?: (error: string) => void
 ): Unsubscribe | null {
   const db = getFirebaseDb();
   if (!db) return null;
@@ -624,15 +655,16 @@ export function subscribeRegisteredDoctorsCloud(
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as PublicDoctorDirectoryEntry), id: d.id, doctorUid: d.id }))
-          .filter((d) => d && d.id && d.fullName)
+          .filter((d) => d && d.id && (d.fullName || d.name))
           .map(publicDoctorToListing);
         onDoctors(list);
       },
-      () => {
-        // Ignore gracefully when rules haven't published yet
+      (err) => {
+        onError?.(readableError(err, "Unable to sync registered doctors from Firestore."));
       }
     );
-  } catch {
+  } catch (err) {
+    onError?.(readableError(err, "Unable to subscribe to registered doctors."));
     return null;
   }
 }
@@ -651,4 +683,128 @@ export function mergeRegisteredDoctors(
     out.push(docItem);
   }
   return out;
+}
+
+/**
+ * Strips leading "dr." / "dr " and collapses whitespace so forgiving doctor name searches always hit.
+ */
+export function normalizeDoctorSearchQuery(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^dr\.?\s+/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function getFullStateName(codeOrName: string): string {
+  const upper = codeOrName.trim().toUpperCase();
+  const found = US_EMERGENCY_AREAS.find((a) => a.code === upper);
+  return found ? found.name.toLowerCase() : "";
+}
+
+/**
+ * Forgiving clinician search that matches name (with/without "Dr."), specialty, city,
+ * state code & full state name, ZIP, license/NPI, clinic name, and email — ALWAYS pinning
+ * Registered MarkCare Doctors first.
+ */
+export function searchCliniciansWithRegisteredPriority(
+  listings: ClinicianListing[],
+  opts: {
+    search?: string;
+    specialty?: string;
+    careFocus?: string;
+    mode?: string;
+    location?: string;
+    stateCode?: string;
+  }
+): { matches: ClinicianListing[]; hiddenRegisteredMatches: ClinicianListing[] } {
+  const qNorm = normalizeDoctorSearchQuery(opts.search || "");
+  const locNorm = normalizeDoctorSearchQuery(opts.location || "");
+  const zipQuery = locNorm.match(/^\d{3,5}$/);
+  const stateFilter = (opts.stateCode || "ALL").trim().toUpperCase();
+
+  const matchesKeyword = (c: ClinicianListing, needle: string): boolean => {
+    if (!needle) return true;
+    const stateFull = c.state ? getFullStateName(c.state) : "";
+    const haystack = normalizeDoctorSearchQuery(
+      [
+        c.name,
+        c.specialty,
+        c.city,
+        c.state,
+        stateFull,
+        c.zip || "",
+        c.npi || "",
+        c.address || "",
+        c.doctorEmail || "",
+        c.bio || "",
+      ].join(" ")
+    );
+    return haystack.includes(needle) || haystack.replace(/^dr\.?\s+/i, "").includes(needle);
+  };
+
+  const matchesAll = (c: ClinicianListing): boolean => {
+    if (qNorm && !matchesKeyword(c, qNorm)) return false;
+    if (opts.specialty && opts.specialty !== "All specialties" && c.specialty !== opts.specialty) {
+      return false;
+    }
+    if (
+      opts.careFocus &&
+      opts.careFocus !== "All" &&
+      !c.careFocuses.includes(opts.careFocus as ClinicianListing["careFocuses"][number])
+    ) {
+      return false;
+    }
+    if (
+      opts.mode &&
+      opts.mode !== "All" &&
+      c.consultationMode !== opts.mode &&
+      c.consultationMode !== "Both"
+    ) {
+      return false;
+    }
+    if (stateFilter && stateFilter !== "ALL") {
+      const targetFull = getFullStateName(stateFilter);
+      const cState = (c.state || "").trim().toUpperCase();
+      if (cState !== stateFilter && !(targetFull && cState.toLowerCase() === targetFull)) {
+        return false;
+      }
+    }
+    if (locNorm) {
+      if (zipQuery) {
+        const cz = (c.zip || "").replace(/\D/g, "");
+        if (!cz) return false;
+        const prefix3 = locNorm.slice(0, 3);
+        if (!cz.startsWith(locNorm) && !(locNorm.length === 5 && cz.startsWith(prefix3))) {
+          return false;
+        }
+      } else {
+        const stateFull = c.state ? getFullStateName(c.state) : "";
+        const locHay = `${c.city} ${c.state} ${stateFull} ${c.city}, ${c.state} ${c.zip || ""}`.toLowerCase();
+        if (!locHay.includes(locNorm)) return false;
+      }
+    }
+    return true;
+  };
+
+  const matches = listings.filter(matchesAll).sort((a, b) => {
+    const aReg = a.isRegisteredDoctor ? 0 : 1;
+    const bReg = b.isRegisteredDoctor ? 0 : 1;
+    if (aReg !== bReg) return aReg - bReg;
+    const aProto = a.isPrototypeListing ? 0 : 1;
+    const bProto = b.isPrototypeListing ? 0 : 1;
+    if (aProto !== bProto) return aProto - bProto;
+    return a.name.localeCompare(b.name);
+  });
+
+  // Check if any Registered Doctor matches the typed search keyword but was hidden by another active filter
+  const hiddenRegisteredMatches =
+    qNorm
+      ? listings.filter(
+          (c) => c.isRegisteredDoctor && matchesKeyword(c, qNorm) && !matchesAll(c)
+        )
+      : [];
+
+  return { matches, hiddenRegisteredMatches };
 }

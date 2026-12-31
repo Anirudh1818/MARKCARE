@@ -487,7 +487,7 @@ export const PatientProfileView: React.FC = () => {
 
         <div className="profile-danger-zone mt-3">
           <div>
-            <strong style={{ color: "var(--danger)" }}>Danger Zone · Clear Local Data</strong>
+            <strong>Your Data &amp; Privacy · Clear Local Data</strong>
             <div className="small muted">
               Removes saved reports ({state.reports.length}), nutrition charts ({state.savedNutritionCharts.length}), and clinician permissions ({state.accessPermissions.length}) from this account&apos;s local namespace.
             </div>

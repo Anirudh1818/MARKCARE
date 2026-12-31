@@ -8,7 +8,9 @@ import {
 import type { SpecialistRecommendation } from "../engines/reportExplanationEngine";
 import { getRegisteredDoctorListings, useAuth } from "../lib/authStore";
 import {
+  fetchRegisteredDoctorsCloud,
   mergeRegisteredDoctors,
+  searchCliniciansWithRegisteredPriority,
   subscribeRegisteredDoctorsCloud,
 } from "../lib/firestoreSync";
 import {
@@ -74,10 +76,22 @@ export const DoctorsPage: React.FC<Props> = ({
   const [includeSnapshot, setIncludeSnapshot] = useState(true);
   const [snapshotListings, setSnapshotListings] = useState<ClinicianListing[]>([]);
   const [cloudDoctors, setCloudDoctors] = useState<ClinicianListing[]>([]);
+  const [cloudError, setCloudError] = useState("");
   const [geoStatus, setGeoStatus] = useState("");
 
+  // Dual read: immediate getDocs hydration + real-time onSnapshot listener
   useEffect(() => {
-    const unsub = subscribeRegisteredDoctorsCloud(setCloudDoctors);
+    void fetchRegisteredDoctorsCloud().then((res) => {
+      if (res.error) setCloudError(res.error);
+      if (res.doctors.length > 0) setCloudDoctors(res.doctors);
+    });
+    const unsub = subscribeRegisteredDoctorsCloud(
+      (docs) => {
+        setCloudError("");
+        setCloudDoctors(docs);
+      },
+      (err) => setCloudError(err)
+    );
     return () => {
       if (unsub) unsub();
     };
@@ -110,9 +124,9 @@ export const DoctorsPage: React.FC<Props> = ({
     [includeSnapshot, registeredDoctors, snapshotListings]
   );
 
-  const searchResult = useMemo(
+  const prioritySearch = useMemo(
     () =>
-      searchCliniciansWithFallback(combined, {
+      searchCliniciansWithRegisteredPriority(combined, {
         search,
         specialty,
         careFocus: focus,
@@ -122,6 +136,20 @@ export const DoctorsPage: React.FC<Props> = ({
       }),
     [combined, search, specialty, focus, mode, locationQuery, stateCode]
   );
+
+  const searchResult = useMemo(() => {
+    if (prioritySearch.matches.length > 0) {
+      return { listings: prioritySearch.matches, usedFallback: false, fallbackReason: undefined };
+    }
+    return searchCliniciansWithFallback(combined, {
+      search,
+      specialty,
+      careFocus: focus,
+      mode,
+      location: locationQuery,
+      stateCode,
+    });
+  }, [prioritySearch.matches, combined, search, specialty, focus, mode, locationQuery, stateCode]);
   const filtered = searchResult.listings;
 
   const handleUseMyLocation = () => {
@@ -274,9 +302,48 @@ export const DoctorsPage: React.FC<Props> = ({
 
       <section className="card">
         <div className="card-head">
-          <h2>{searchResult.usedFallback ? `Nearby & Telehealth Options (${filtered.length})` : `Matching Listings (${filtered.length})`}</h2>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <h2 style={{ margin: 0 }}>
+              {searchResult.usedFallback ? `Nearby & Telehealth Options (${filtered.length})` : `Matching Listings (${filtered.length})`}
+            </h2>
+            <span className="badge badge-emerald">
+              {registeredDoctors.length} Registered MarkCare {registeredDoctors.length === 1 ? "Doctor" : "Doctors"} synced
+            </span>
+          </div>
           <span className="small muted">Confirm credentials, insurance &amp; availability directly with the clinic</span>
         </div>
+
+        {cloudError && (
+          <div className="callout callout-danger small mb-2" role="alert">
+            <strong>Live Directory Sync Error:</strong> {cloudError}
+          </div>
+        )}
+
+        {prioritySearch.hiddenRegisteredMatches.length > 0 && (
+          <div className="callout callout-info small mb-2" role="status">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <span>
+                Found <strong>{prioritySearch.hiddenRegisteredMatches.length}</strong> Registered MarkCare{" "}
+                {prioritySearch.hiddenRegisteredMatches.length === 1 ? "Doctor" : "Doctors"} matching{" "}
+                <strong>&ldquo;{search}&rdquo;</strong> under a different specialty, location, or focus filter (
+                {prioritySearch.hiddenRegisteredMatches.map((d) => d.name).slice(0, 2).join(", ")}).
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  setSpecialty("All specialties");
+                  setStateCode("ALL");
+                  setFocus("All");
+                  setMode("All");
+                  setLocationQuery("");
+                }}
+              >
+                Show matching registered doctor
+              </button>
+            </div>
+          </div>
+        )}
 
         {searchResult.usedFallback && searchResult.fallbackReason && (
           <div className="callout callout-amber small mb-2" role="status">

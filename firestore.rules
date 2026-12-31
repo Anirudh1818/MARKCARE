@@ -394,36 +394,45 @@ service cloud.firestore {
     function isValidDoctorDirectoryEntry(data, uid) {
       return hasOnlyAllowedFields(data, [
                'id',
+               'uid',
+               'doctorUid',
+               'name',
                'fullName',
-               'specialty',
-               'clinicName',
+               'email',
                'doctorEmail',
+               'specialty',
                'licenseNumber',
                'city',
                'state',
                'zip',
+               'clinicName',
                'consultationMode',
-               'createdAt'
+               'emailVerified',
+               'createdAt',
+               'updatedAt'
              ]) &&
              hasRequiredFields(data, [
-               'id',
                'fullName',
                'specialty',
-               'consultationMode',
-               'createdAt'
+               'consultationMode'
              ]) &&
-             isValidString(data.id, 1, 128) &&
-             data.id == uid &&
+             (!('id' in data) || (isValidString(data.id, 1, 128) && data.id == uid)) &&
+             (!('uid' in data) || (isValidString(data.uid, 1, 128) && data.uid == uid)) &&
+             (!('doctorUid' in data) || (isValidString(data.doctorUid, 1, 128) && data.doctorUid == uid)) &&
+             isValidOptionalStringField(data, 'name', 2, 120) &&
              isValidString(data.fullName, 2, 120) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 254 && (data.email == '' || isValidEmail(data.email)))) &&
+             (!('doctorEmail' in data) || (data.doctorEmail is string && data.doctorEmail.size() <= 254 && (data.doctorEmail == '' || isValidEmail(data.doctorEmail)))) &&
              isValidString(data.specialty, 2, 120) &&
-             isValidOptionalStringField(data, 'clinicName', 0, 160) &&
-             (!('doctorEmail' in data) || isValidEmail(data.doctorEmail)) &&
              isValidOptionalStringField(data, 'licenseNumber', 0, 60) &&
              isValidOptionalStringField(data, 'city', 0, 80) &&
-             isValidOptionalStringField(data, 'state', 0, 10) &&
+             isValidOptionalStringField(data, 'state', 0, 40) &&
              isValidOptionalStringField(data, 'zip', 0, 12) &&
+             isValidOptionalStringField(data, 'clinicName', 0, 160) &&
              data.consultationMode in ['Telehealth', 'In-person', 'Both'] &&
-             isValidIsoDateString(data.createdAt);
+             (!('emailVerified' in data) || data.emailVerified is bool) &&
+             (!('createdAt' in data) || isValidIsoDateString(data.createdAt)) &&
+             (!('updatedAt' in data) || isValidIsoDateString(data.updatedAt));
     }
 
     // ===============================================================
@@ -541,12 +550,10 @@ service cloud.firestore {
                        hasVerifiedAuthEmail() &&
                        isValidDoctorDirectoryEntry(request.resource.data, uid);
 
-      // Keep id and createdAt immutable; validate full schema on every update.
+      // Validate full schema on every update without failing older docs lacking id or createdAt.
       allow update: if isOwner(uid) &&
                        hasVerifiedAuthEmail() &&
-                       isValidDoctorDirectoryEntry(request.resource.data, uid) &&
-                       request.resource.data.createdAt == resource.data.createdAt &&
-                       areImmutableFieldsUnchanged(['id', 'createdAt']);
+                       isValidDoctorDirectoryEntry(request.resource.data, uid);
 
       allow delete: if isOwner(uid);
     }

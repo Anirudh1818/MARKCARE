@@ -83,9 +83,12 @@ import {
 import {
   buildCloudAccessGrantPayload,
   buildDeterministicGrantId,
+  buildDoctorDirectoryPayload,
   mergeAndSortCareMessages,
   mergeRegisteredDoctors,
+  publicDoctorToListing,
   sanitizeReportForCloud,
+  searchCliniciansWithRegisteredPriority,
 } from "../lib/firestoreSync";
 import { workspaceReducer } from "../store/workspaceStore";
 import { formatReportSharingLabel, getReportPanelLabel } from "../pages/MessagesAccessPage";
@@ -1944,5 +1947,71 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
         emailVerified: true,
       })
     ).toBe(true);
+  });
+
+  it("builds canonical doctors/{uid} payload and performs forgiving search pinning Registered doctors first", () => {
+    const docPayload = buildDoctorDirectoryPayload({
+      id: "doc-uid-777",
+      fullName: "Dr. Meera Nair",
+      specialty: "Endocrinology",
+      licenseNumber: "NPI-7788990011",
+      city: "Austin",
+      state: "TX",
+      zip: "78701",
+      clinicName: "Sunrise Endocrine",
+      doctorEmail: "Meera@Clinic.ORG",
+      consultationMode: "Both",
+      emailVerified: true,
+      createdAt: "2026-12-31T12:00:00.000Z",
+    });
+
+    // Verify all required/expected Firestore rules fields match
+    expect(docPayload.uid).toBe("doc-uid-777");
+    expect(docPayload.doctorUid).toBe("doc-uid-777");
+    expect(docPayload.name).toBe("Dr. Meera Nair");
+    expect(docPayload.fullName).toBe("Dr. Meera Nair");
+    expect(docPayload.email).toBe("meera@clinic.org");
+    expect(docPayload.doctorEmail).toBe("meera@clinic.org");
+    expect(docPayload.licenseNumber).toBe("NPI-7788990011");
+    expect(docPayload.city).toBe("Austin");
+    expect(docPayload.state).toBe("TX");
+    expect(docPayload.zip).toBe("78701");
+    expect(docPayload.emailVerified).toBe(true);
+    expect(typeof docPayload.updatedAt).toBe("string");
+
+    const regListing = publicDoctorToListing({
+      id: "doc-uid-777",
+      fullName: "Dr. Meera Nair",
+      specialty: "Endocrinology",
+      licenseNumber: "NPI-7788990011",
+      city: "Austin",
+      state: "TX",
+      zip: "78701",
+      clinicName: "Sunrise Endocrine",
+      doctorEmail: "meera@clinic.org",
+      consultationMode: "Both",
+      createdAt: "2026-12-31T12:00:00.000Z",
+    });
+
+    // Mix with prototype clinicians — Registered doctor MUST appear first
+    const pool = [...PROTOTYPE_CLINICIANS, regListing];
+
+    // Forgiving search by first name, full name with/without "Dr.", city, full state name, ZIP, license/NPI
+    expect(searchCliniciansWithRegisteredPriority(pool, { search: "Meera" }).matches[0].doctorUid).toBe("doc-uid-777");
+    expect(searchCliniciansWithRegisteredPriority(pool, { search: "Dr. Meera Nair" }).matches[0].doctorUid).toBe("doc-uid-777");
+    expect(searchCliniciansWithRegisteredPriority(pool, { search: "meera nair" }).matches[0].doctorUid).toBe("doc-uid-777");
+    expect(searchCliniciansWithRegisteredPriority(pool, { search: "Texas" }).matches.some((c) => c.doctorUid === "doc-uid-777")).toBe(true);
+    expect(searchCliniciansWithRegisteredPriority(pool, { location: "Austin" }).matches[0].doctorUid).toBe("doc-uid-777");
+    expect(searchCliniciansWithRegisteredPriority(pool, { location: "78701" }).matches[0].doctorUid).toBe("doc-uid-777");
+    expect(searchCliniciansWithRegisteredPriority(pool, { search: "7788990011" }).matches[0].doctorUid).toBe("doc-uid-777");
+
+    // Hidden match banner fires if user searches name while incompatible specialty filter is active
+    const hiddenCheck = searchCliniciansWithRegisteredPriority(pool, {
+      search: "Meera",
+      specialty: "Cardiology",
+    });
+    expect(hiddenCheck.matches).toHaveLength(0);
+    expect(hiddenCheck.hiddenRegisteredMatches).toHaveLength(1);
+    expect(hiddenCheck.hiddenRegisteredMatches[0].doctorUid).toBe("doc-uid-777");
   });
 });

@@ -7,6 +7,7 @@ import {
 import { getRegisteredDoctorListings, useAuth } from "../lib/authStore";
 import {
   buildDeterministicGrantId,
+  fetchRegisteredDoctorsCloud,
   mergeAndSortCareMessages,
   mergeRegisteredDoctors,
   revokeAccessGrantCloud,
@@ -62,9 +63,16 @@ export const MessagesAccessPage: React.FC<Props> = ({ navigate, preselectedClini
 
   const isFirebasePatient = user?.authProvider === "firebase" && user.role === "patient";
 
-  // Live Firestore registered doctors directory
+  // Dual read: immediate getDocs hydration + live Firestore registered doctors directory
   useEffect(() => {
-    const unsub = subscribeRegisteredDoctorsCloud(setCloudDoctors);
+    void fetchRegisteredDoctorsCloud().then((res) => {
+      if (res.error) setSyncError(res.error);
+      if (res.doctors.length > 0) setCloudDoctors(res.doctors);
+    });
+    const unsub = subscribeRegisteredDoctorsCloud(
+      (docs) => setCloudDoctors(docs),
+      (err) => setSyncError(err)
+    );
     return () => {
       if (unsub) unsub();
     };

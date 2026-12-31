@@ -114,12 +114,17 @@ function friendlyFirebaseAuthError(err: unknown): string {
   return err instanceof Error ? err.message : "Authentication failed. Please try again.";
 }
 
-async function upsertFirestoreUserProfile(user: AuthUser): Promise<void> {
-  if (user.role === "doctor") {
+async function upsertFirestoreUserProfile(
+  user: AuthUser
+): Promise<{ ok: boolean; publishedDoctor: boolean; error?: string }> {
+  // Always keep public cache updated when doctor is verified or local
+  if (user.role === "doctor" && user.emailVerified !== false) {
     cacheRegisteredDoctorLocally(user);
   }
   const db = getFirebaseDb();
-  if (!db) return;
+  if (!db) {
+    return { ok: true, publishedDoctor: user.role === "doctor" };
+  }
   try {
     const clean = JSON.parse(
       JSON.stringify({
@@ -136,11 +141,15 @@ async function upsertFirestoreUserProfile(user: AuthUser): Promise<void> {
         createdAt: user.createdAt,
       })
     ) as Record<string, unknown>;
+    // Sequential write: ALWAYS write users/{uid} FIRST before doctors/{uid} to eliminate race conditions
     await setDoc(doc(db, "users", user.id), clean, { merge: true });
-    // Publish a doctor to the public Firestore directory ONLY after email verification
+
     if (user.role === "doctor" && user.emailVerified !== false) {
-      await upsertDoctorDirectoryCloud({
+      const pubRes = await upsertDoctorDirectoryCloud({
         id: user.id,
+        uid: user.id,
+        doctorUid: user.id,
+        name: user.fullName,
         fullName: user.fullName,
         specialty: user.specialty || "Internal Medicine",
         clinicName: user.clinicName,
@@ -148,13 +157,25 @@ async function upsertFirestoreUserProfile(user: AuthUser): Promise<void> {
         city: user.city,
         state: user.state,
         zip: user.zip,
+        email: user.email,
         doctorEmail: user.email,
         consultationMode: user.consultationMode || "Both",
+        emailVerified: true,
         createdAt: user.createdAt,
+        updatedAt: new Date().toISOString(),
       });
+      if (!pubRes.ok) {
+        return { ok: false, publishedDoctor: false, error: pubRes.error };
+      }
+      return { ok: true, publishedDoctor: true };
     }
-  } catch {
-    // Non-blocking if Firestore rules/DB are still initializing
+    return { ok: true, publishedDoctor: false };
+  } catch (err) {
+    return {
+      ok: false,
+      publishedDoctor: false,
+      error: err instanceof Error ? err.message : "Could not save user profile to Firestore.",
+    };
   }
 }
 
@@ -567,6 +588,7 @@ interface AuthContextValue {
   signInWithGoogle: (defaultRole?: AuthRole) => Promise<AuthResult>;
   resendVerificationEmail: () => Promise<{ ok: boolean; message: string }>;
   refreshEmailVerification: () => Promise<{ ok: boolean; verified: boolean; message: string }>;
+  publishDoctorToDirectory: () => Promise<{ ok: boolean; error?: string }>;
   updateAccount: (
     patch: Partial<
       Pick<
@@ -886,12 +908,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     try {
       await auth.currentUser.reload();
+      // Force-refresh ID token so Firestore rules immediately see email_verified == true
+      await auth.currentUser.getIdToken(true);
       const verified = Boolean(auth.currentUser.emailVerified);
       if (user) {
         const updated: AuthUser = { ...user, emailVerified: verified };
         setUser(updated);
         if (verified && updated.role === "doctor") {
-          await upsertFirestoreUserProfile(updated);
+          const pubRes = await upsertFirestoreUserProfile(updated);
+          if (!pubRes.ok) {
+            return {
+              ok: false,
+              verified: true,
+              message: `Email verified, but publishing to Find a Doctor failed: ${pubRes.error}`,
+            };
+          }
           setAuthToast("Email verified! Your Doctor Portal & Find a Doctor listing are now live.");
         }
       }
@@ -899,13 +930,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ok: true,
         verified,
         message: verified
-          ? "Email verified! Unlocking your Doctor workspace…"
+          ? "Email verified! Your Doctor listing is live in Find a Doctor."
           : "Still not verified yet. Please click the link in your email inbox first, then refresh.",
       };
     } catch (err) {
       return { ok: false, verified: false, message: friendlyFirebaseAuthError(err) };
     }
   }, [firebaseConfigured, user]);
+
+  const publishDoctorToDirectory = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!user || user.role !== "doctor") {
+      return { ok: false, error: "Only verified doctor accounts can publish to Find a Doctor." };
+    }
+    if (user.authProvider === "firebase") {
+      const auth = getFirebaseAuth();
+      if (auth?.currentUser) {
+        try {
+          await auth.currentUser.reload();
+          await auth.currentUser.getIdToken(true);
+          if (!auth.currentUser.emailVerified) {
+            return {
+              ok: false,
+              error: "Verify your email address first, then click Publish to Find a Doctor Now.",
+            };
+          }
+        } catch (err) {
+          return { ok: false, error: friendlyFirebaseAuthError(err) };
+        }
+      }
+    }
+    const res = await upsertFirestoreUserProfile({ ...user, emailVerified: true });
+    if (res.ok) {
+      setAuthToast("Published live in Find a Doctor!");
+    }
+    return { ok: res.ok, error: res.error };
+  }, [user]);
 
   const clearAuthToast = useCallback(() => setAuthToast(""), []);
 
@@ -925,6 +984,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signInWithGoogle,
         resendVerificationEmail,
         refreshEmailVerification,
+        publishDoctorToDirectory,
         updateAccount,
         signOut,
       },
