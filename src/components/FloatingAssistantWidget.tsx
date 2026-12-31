@@ -23,8 +23,8 @@ export const FloatingAssistantWidget: React.FC<Props> = ({ route, navigate }) =>
     return window.sessionStorage.getItem(NUDGE_DISMISS_KEY) === "1";
   });
 
-  // Auto-hide completely on /assistant and /clinician
-  const hidden = route === "assistant" || route === "clinician";
+  // Auto-hide completely on /assistant, /clinician, and /doctor-login
+  const hidden = route === "assistant" || route === "clinician" || route === "doctor-login";
 
   useEffect(() => {
     if (!open) return;

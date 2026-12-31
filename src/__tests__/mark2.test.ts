@@ -96,7 +96,7 @@ import {
   sanitizeReportForCloud,
   searchCliniciansWithRegisteredPriority,
 } from "../lib/firestoreSync";
-import { workspaceReducer } from "../store/workspaceStore";
+import { resolvePatientDisplayName, workspaceReducer } from "../store/workspaceStore";
 import { formatReportSharingLabel, getReportPanelLabel } from "../pages/MessagesAccessPage";
 import { US_EMERGENCY_AREAS, US_NATIONAL_HELPLINES, type AllergenTag, type NutritionPreferences, type ReviewedReport } from "../types/mark2";
 
@@ -2130,5 +2130,17 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
     expect(docProperLogin.ok).toBe(true);
     expect(docProperLogin.user?.role).toBe("doctor");
     expect(loadSessionUser(memStorage)?.role).toBe("doctor");
+  });
+
+  it("auto-syncs signed-in patient displayName from account fullName instead of staying Patient Demo", () => {
+    expect(resolvePatientDisplayName("Patient Demo", "Piyush Kumar")).toBe("Piyush Kumar");
+    expect(resolvePatientDisplayName("Guest User", "Piyush Kumar")).toBe("Piyush Kumar");
+    expect(resolvePatientDisplayName("", "Piyush Kumar")).toBe("Piyush Kumar");
+    expect(resolvePatientDisplayName("   ", "Piyush Kumar")).toBe("Piyush Kumar");
+    // Preserves custom user-entered display name
+    expect(resolvePatientDisplayName("Piyush K.", "Piyush Kumar")).toBe("Piyush K.");
+    // Leaves guest placeholder intact when signed out
+    expect(resolvePatientDisplayName("Patient Demo", null)).toBe("Patient Demo");
+    expect(resolvePatientDisplayName("Patient Demo", "")).toBe("Patient Demo");
   });
 });

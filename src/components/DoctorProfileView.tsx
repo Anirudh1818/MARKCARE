@@ -242,7 +242,7 @@ export const DoctorProfileView: React.FC = () => {
               Updates your public clinician card in <strong>Find a doctor</strong>. Your personal email credentials and passwords are never exposed.
             </p>
           </div>
-          <span className="badge badge-neutral">Role-isolated profile</span>
+          <span className="badge badge-neutral">Public directory synced</span>
         </div>
 
         <form onSubmit={handleSave}>
@@ -359,7 +359,7 @@ export const DoctorProfileView: React.FC = () => {
           <div>
             <h2>Clinician Backup &amp; Privacy Controls</h2>
             <p className="card-subtitle">
-              Role-isolated backup envelope (blocks accidental patient JSON imports into a Doctor profile).
+              Export or restore your clinician profile settings safely without affecting patient accounts.
             </p>
           </div>
         </div>
@@ -393,9 +393,9 @@ export const DoctorProfileView: React.FC = () => {
 
         <div className="profile-danger-zone mt-3">
           <div>
-            <strong style={{ color: "var(--danger)" }}>Clear Local Doctor Cache</strong>
+            <strong style={{ color: "var(--danger)" }}>Clear Cached Profile Data</strong>
             <div className="small muted">
-              Clears only this doctor&apos;s local browser cache (`markcare:doctor:...`). Does not touch any patient workspaces.
+              Clears only this doctor account&apos;s browser cache. Patient records and your public directory listing remain intact.
             </div>
           </div>
           <button type="button" className="btn btn-danger btn-sm" onClick={() => setConfirmReset(true)}>
@@ -411,7 +411,7 @@ export const DoctorProfileView: React.FC = () => {
           <div className="modal-card">
             <h2 id="doc-reset-title">Clear local Doctor profile cache?</h2>
             <p className="muted">
-              This clears only the local browser cache for this Doctor account. Patient workspaces stored in separate namespaces are completely unaffected.
+              This clears only the cached browser data for this Doctor account. Patient workspaces and your public Find a Doctor listing are unaffected.
             </p>
             <div className="btn-row mt-3">
               <button type="button" className="btn btn-danger" onClick={() => void handleReset()}>

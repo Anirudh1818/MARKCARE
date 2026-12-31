@@ -248,7 +248,7 @@
 /* Main Content */
 .main-area {
   min-width: 0;
-  padding: 24px clamp(16px, 3.5vw, 48px) 92px;
+  padding: 24px clamp(16px, 3.5vw, 48px) 124px;
   max-width: 1380px;
   width: 100%;
   margin: 0 auto;
@@ -1917,8 +1917,8 @@ tbody tr:last-child td {
 
 .floating-assistant-root {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  right: 20px;
+  bottom: 18px;
   z-index: 900;
   display: flex;
   flex-direction: column;
@@ -1932,15 +1932,15 @@ tbody tr:last-child td {
 .floating-assistant-launcher {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 18px;
+  gap: 7px;
+  padding: 10px 15px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--primary);
   background: linear-gradient(135deg, var(--primary) 0%, #4338ca 100%);
   color: #fff;
   font-weight: 700;
-  font-size: 0.9rem;
-  box-shadow: 0 10px 26px rgba(67, 56, 202, 0.36);
+  font-size: 0.84rem;
+  box-shadow: 0 8px 22px rgba(67, 56, 202, 0.34);
   cursor: pointer;
   transition: transform 0.16s ease, box-shadow 0.16s ease;
 }
@@ -2028,9 +2028,12 @@ tbody tr:last-child td {
 }
 
 @media (max-width: 640px) {
+  .main-area {
+    padding-bottom: 136px;
+  }
   .floating-assistant-root {
-    right: 8px;
-    bottom: 8px;
+    right: 12px;
+    bottom: 14px;
   }
   .floating-assistant-popup {
     width: calc(100vw - 16px);

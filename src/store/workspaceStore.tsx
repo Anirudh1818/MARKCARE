@@ -47,6 +47,27 @@ type Action =
   | { type: "IMPORT_WORKSPACE"; state: WorkspaceState }
   | { type: "RESET_WORKSPACE" };
 
+/**
+ * Automatically replaces empty or placeholder display names ("Patient Demo", "Guest User")
+ * with the signed-in patient's real full name while preserving custom user-entered names.
+ */
+export function resolvePatientDisplayName(
+  currentDisplayName: string,
+  authUserFullName?: string | null
+): string {
+  const cleanCurrent = (currentDisplayName || "").trim();
+  const cleanAuth = (authUserFullName || "").trim();
+  if (!cleanAuth) return currentDisplayName;
+  if (
+    !cleanCurrent ||
+    cleanCurrent === "Patient Demo" ||
+    cleanCurrent === "Guest User"
+  ) {
+    return cleanAuth;
+  }
+  return currentDisplayName;
+}
+
 export function workspaceReducer(state: WorkspaceState, action: Action): WorkspaceState {
   switch (action.type) {
     case "HYDRATE":

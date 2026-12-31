@@ -113,7 +113,7 @@ export const OverviewPage: React.FC<{ navigate: (route: WorkspaceRoute) => void 
           </strong>
           <span className="kpi-meta">
             {kpis.activeNutritionChart
-              ? `Budget $${kpis.activeNutritionChart.dailyBudgetUsd.toFixed(2)} · ${kpis.activeNutritionChart.excludedAllergens.length} allergen filter(s)`
+              ? `Budget $${kpis.activeNutritionChart.dailyBudgetUsd.toFixed(2)} · ${kpis.activeNutritionChart.excludedAllergens.length} allergen ${kpis.activeNutritionChart.excludedAllergens.length === 1 ? "filter" : "filters"}`
               : "Click to build chart"}
           </span>
         </button>

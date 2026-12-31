@@ -12,7 +12,7 @@ import { NutritionPage } from "./pages/NutritionPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { ReportsPage } from "./pages/ReportsPage";
-import { useWorkspace } from "./store/workspaceStore";
+import { resolvePatientDisplayName, useWorkspace } from "./store/workspaceStore";
 import type { ClinicianListing, WorkspaceRoute } from "./types/mark2";
 
 const VALID_ROUTES: WorkspaceRoute[] = [
@@ -89,6 +89,15 @@ export const App: React.FC = () => {
       }
     }
   }, [user?.id, user?.role]);
+
+  // Auto-sync signed-in Patient displayName from account fullName when still empty or placeholder
+  useEffect(() => {
+    if (!hydrated || !user || user.role !== "patient" || !user.fullName.trim()) return;
+    const nextName = resolvePatientDisplayName(state.profile.displayName, user.fullName);
+    if (nextName !== state.profile.displayName) {
+      updateProfile({ displayName: nextName });
+    }
+  }, [hydrated, user?.id, user?.role, user?.fullName, state.profile.displayName]);
 
   // Pull cloud profile baseline ONLY for signed-in Patients (NEVER for Doctors or Guests!)
   useEffect(() => {

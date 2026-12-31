@@ -54,10 +54,21 @@ export const PatientProfileView: React.FC = () => {
   const handleSaveAccount = (e: React.FormEvent) => {
     e.preventDefault();
     setAccountError("");
-    const res = updateAccount({ fullName: editName, role: "patient" });
+    const prevName = user?.fullName?.trim() || "";
+    const nextName = editName.trim();
+    const res = updateAccount({ fullName: nextName, role: "patient" });
     if (!res.ok) {
       setAccountError(res.error || "Could not update account.");
       return;
+    }
+    const currentDisplay = profile.displayName.trim();
+    if (
+      !currentDisplay ||
+      currentDisplay === "Patient Demo" ||
+      currentDisplay === "Guest User" ||
+      currentDisplay === prevName
+    ) {
+      updateProfile({ displayName: nextName });
     }
     setEditingAccount(false);
     setStatusMsg("Account details updated.");
@@ -111,6 +122,7 @@ export const PatientProfileView: React.FC = () => {
 
   const heroName =
     user?.fullName || (profile.displayName !== "Patient Demo" ? profile.displayName : "Guest User");
+  const isCloudSignedIn = user?.authProvider === "firebase";
 
   return (
     <>
@@ -241,7 +253,7 @@ export const PatientProfileView: React.FC = () => {
                 maxLength={60}
                 value={profile.displayName}
                 onChange={(e) => updateProfile({ displayName: e.target.value })}
-                placeholder="Patient Demo"
+                placeholder="Your display name"
               />
             </label>
 
@@ -442,7 +454,9 @@ export const PatientProfileView: React.FC = () => {
           <div>
             <h2>Data, Privacy &amp; Workspace Controls</h2>
             <p className="card-subtitle">
-              Back up, import, or review how your local-first workspace isolates your data.
+              {isCloudSignedIn
+                ? "Structured settings sync securely via Firebase while raw lab files and OCR text stay strictly on your device."
+                : "Data is stored only in this browser until you sign in. Export a backup anytime."}
             </p>
           </div>
           <span className="badge badge-neutral">
@@ -487,13 +501,19 @@ export const PatientProfileView: React.FC = () => {
 
         <div className="profile-danger-zone mt-3">
           <div>
-            <strong>Your Data &amp; Privacy · Clear Local Data</strong>
+            <strong>
+              {isCloudSignedIn
+                ? "Your Data & Privacy · Clear Saved Data"
+                : "Your Data & Privacy · Clear Browser Data"}
+            </strong>
             <div className="small muted">
-              Removes saved reports ({state.reports.length}), nutrition charts ({state.savedNutritionCharts.length}), and clinician permissions ({state.accessPermissions.length}) from this account&apos;s local namespace.
+              {isCloudSignedIn
+                ? `Resets your active account's saved workspace on this device (${state.reports.length} ${state.reports.length === 1 ? "report" : "reports"}, ${state.savedNutritionCharts.length} nutrition ${state.savedNutritionCharts.length === 1 ? "chart" : "charts"}, ${state.accessPermissions.length} clinician ${state.accessPermissions.length === 1 ? "grant" : "grants"}).`
+                : `Clears saved reports (${state.reports.length}), nutrition charts (${state.savedNutritionCharts.length}), and clinician permissions (${state.accessPermissions.length}) from this browser.`}
             </div>
           </div>
           <button type="button" className="btn btn-danger btn-sm" onClick={() => setConfirmReset(true)}>
-            Clear Local Data
+            {isCloudSignedIn ? "Clear Saved Data" : "Clear Browser Data"}
           </button>
         </div>
       </section>
@@ -503,13 +523,17 @@ export const PatientProfileView: React.FC = () => {
       {confirmReset && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reset-title">
           <div className="modal-card">
-            <h2 id="reset-title">Clear all local MarkCare data?</h2>
+            <h2 id="reset-title">
+              {isCloudSignedIn ? "Clear saved workspace data?" : "Clear browser workspace data?"}
+            </h2>
             <p className="muted">
-              This will permanently remove your profile, reviewed reports, nutrition charts, custom food prices, assistant history, care messages, and clinician access permissions for this local workspace namespace.
+              {isCloudSignedIn
+                ? "This resets your active account's saved profile baseline, reviewed reports, nutrition charts, custom food prices, assistant history, care messages, and local permission drafts on this device."
+                : "This clears your guest profile, reviewed reports, nutrition charts, custom food prices, assistant history, care messages, and clinician permissions saved in this browser."}
             </p>
             <div className="btn-row mt-3">
               <button type="button" className="btn btn-danger" onClick={() => void handleReset()}>
-                Yes, clear all local data
+                {isCloudSignedIn ? "Yes, clear saved data" : "Yes, clear browser data"}
               </button>
               <button
                 type="button"
