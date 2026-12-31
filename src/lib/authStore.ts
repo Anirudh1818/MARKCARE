@@ -16,6 +16,8 @@ import {
   isFirebaseReady,
   type FirebaseEnvConfig,
 } from "./firebase";
+import { publicDoctorToListing, upsertDoctorDirectoryCloud } from "./firestoreSync";
+import type { ClinicianListing } from "../types/mark2";
 
 export type AuthRole = "patient" | "doctor";
 export type AuthProviderKind = "local" | "firebase";
@@ -113,6 +115,17 @@ async function upsertFirestoreUserProfile(user: AuthUser): Promise<void> {
       })
     ) as Record<string, unknown>;
     await setDoc(doc(db, "users", user.id), clean, { merge: true });
+    if (user.role === "doctor") {
+      await upsertDoctorDirectoryCloud({
+        id: user.id,
+        fullName: user.fullName,
+        specialty: user.specialty || "Internal Medicine",
+        clinicName: user.clinicName,
+        doctorEmail: user.email,
+        consultationMode: "Both",
+        createdAt: user.createdAt,
+      });
+    }
   } catch {
     // Non-blocking if Firestore rules/DB are still initializing
   }
@@ -379,6 +392,28 @@ export function getUserInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+/**
+ * Converts all locally registered Doctor accounts into public ClinicianListing cards
+ * (never exposes password hash or salt) so patients can immediately find newly created doctors.
+ */
+export function getRegisteredDoctorListings(
+  storage: StorageLike | null = getDefaultStorage()
+): ClinicianListing[] {
+  return readAccounts(storage)
+    .filter((a) => a.role === "doctor" && a.fullName.trim().length > 0)
+    .map((docAcct) =>
+      publicDoctorToListing({
+        id: docAcct.id,
+        fullName: docAcct.fullName,
+        specialty: docAcct.specialty || "Internal Medicine",
+        clinicName: docAcct.clinicName,
+        doctorEmail: docAcct.email,
+        consultationMode: "Both",
+        createdAt: docAcct.createdAt,
+      })
+    );
+}
+
 export interface AuthModalState {
   open: boolean;
   tab: "signin" | "signup";
@@ -517,6 +552,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             authProvider: "firebase",
           };
           setUser(mapped);
+          if (mapped.role === "doctor") {
+            void upsertDoctorDirectoryCloud({
+              id: mapped.id,
+              fullName: mapped.fullName,
+              specialty: mapped.specialty || "Internal Medicine",
+              clinicName: mapped.clinicName,
+              doctorEmail: mapped.email,
+              consultationMode: "Both",
+              createdAt: mapped.createdAt,
+            });
+          }
           setAuthToast(`Welcome back, ${mapped.fullName.split(" ")[0]}!`);
           return { ok: true, user: mapped };
         } catch (err) {
@@ -551,7 +597,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         createdAt: remote?.createdAt || new Date().toISOString(),
         authProvider: "firebase",
       };
-      if (!remote) {
+      if (!remote || mapped.role === "doctor") {
         await upsertFirestoreUserProfile(mapped);
       }
       setUser(mapped);

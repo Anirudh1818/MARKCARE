@@ -167,6 +167,16 @@ export const ClinicianPortalPage: React.FC<{ navigate: (route: WorkspaceRoute) =
         </div>
       </section>
 
+      {isDoctor && user && (
+        <div className="guest-account-bar" style={{ borderColor: "var(--emerald-border)", background: "var(--emerald-soft)" }}>
+          <div>
+            <strong>✓ Listed in Find a Doctor:</strong> Patients can search <strong>{user.fullName}</strong> ({user.specialty || "Internal Medicine"}
+            {user.clinicName ? ` · ${user.clinicName}` : ""}) and grant you report access directly.
+          </div>
+          <span className="badge badge-emerald">Active Doctor Account</span>
+        </div>
+      )}
+
       {!isDoctor && (
         <div className="guest-account-bar">
           <div>
@@ -178,20 +188,159 @@ export const ClinicianPortalPage: React.FC<{ navigate: (route: WorkspaceRoute) =
         </div>
       )}
 
-      {activePerms.length === 0 ? (
+      {activePerms.length === 0 && cloudGrants.length === 0 ? (
         <section className="card">
           <div className="empty-state">
             <h2>No patient records currently shared.</h2>
             <p className="muted">
               No patient records currently shared. Grant access from the Patient Workspace → Messages &amp; access.
             </p>
-            <button type="button" className="btn btn-primary" onClick={() => navigate("messages")}>
-              Go to Messages &amp; access
-            </button>
+            {!isDoctor && (
+              <button type="button" className="btn btn-primary" onClick={() => navigate("messages")}>
+                Go to Messages &amp; access
+              </button>
+            )}
           </div>
         </section>
       ) : (
-        activePerms.map((perm) => {
+        <>
+          {cloudGrants
+            .filter((cg) => !activePerms.some((p) => p.id === cg.grantId))
+            .map((cg) => {
+              const cloudThread = cloudThreads[cg.grantId] ?? [];
+              return (
+                <section key={cg.grantId} className="card">
+                  <div className="card-head">
+                    <div>
+                      <p className="eyebrow">LIVE CLOUD GRANT · {cg.specialty}</p>
+                      <h2>{cg.patientName} — Shared Patient Workspace</h2>
+                      <p className="card-subtitle">
+                        Shared with <strong>{cg.clinicianName}</strong> · Updated{" "}
+                        {new Date(cg.updatedAt).toLocaleString()}
+                      </p>
+                    </div>
+                    <span className="badge badge-emerald">Cloud active</span>
+                  </div>
+
+                  {cg.sharedReportSummaries.length > 0 ? (
+                    cg.sharedReportSummaries.map((sr) => (
+                      <div key={sr.id} className="day-card">
+                        <div className="card-head">
+                          <div>
+                            <h3 style={{ margin: 0 }}>{sr.title}</h3>
+                            <p className="small muted" style={{ margin: 0 }}>
+                              Panel: <strong>{sr.panelLabel}</strong>
+                            </p>
+                          </div>
+                          <span className="badge">{sr.sourceType.toUpperCase()}</span>
+                        </div>
+                        {sr.extendedLabs.length > 0 && (
+                          <div className="table-wrap">
+                            <table>
+                              <thead>
+                                <tr>
+                                  <th>Test</th>
+                                  <th>Result</th>
+                                  <th>Ref Band</th>
+                                  <th>Flag</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {sr.extendedLabs.map((ex) => (
+                                  <tr key={ex.key}>
+                                    <td><strong>{ex.label}</strong></td>
+                                    <td>{ex.displayValue ?? ex.value} {ex.unit}</td>
+                                    <td className="small muted">{ex.refText || "—"}</td>
+                                    <td>
+                                      <span className={`badge ${ex.status && ex.status !== "Normal" ? "badge-amber" : "badge-emerald"}`}>
+                                        {ex.status || "Normal"}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <div className="callout small muted">No specific reports attached to this cloud grant.</div>
+                  )}
+
+                  {cg.sharedNutritionSummary && (
+                    <div className="day-card">
+                      <h3 style={{ margin: "0 0 4px" }}>Shared Nutrition Chart Summary</h3>
+                      <p className="small muted" style={{ margin: 0 }}>
+                        {cg.sharedNutritionSummary.daysRequested}-day {cg.sharedNutritionSummary.foodPreference} · Avg $
+                        {cg.sharedNutritionSummary.averageDailyCostUsd.toFixed(2)}/day (Budget $
+                        {cg.sharedNutritionSummary.dailyBudgetUsd.toFixed(2)}/day)
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="day-card">
+                    <div className="card-head">
+                      <h3 style={{ margin: 0 }}>Two-Way Patient–Clinician Conversation</h3>
+                      <span className="badge badge-neutral">{cloudThread.length}</span>
+                    </div>
+                    <div className="chat-log">
+                      {cloudThread.length === 0 ? (
+                        <p className="small muted" style={{ margin: 0 }}>
+                          No messages in this thread yet. Send a reply below!
+                        </p>
+                      ) : (
+                        cloudThread.map((msg) => (
+                          <div
+                            key={msg.id}
+                            className={`care-msg-bubble ${msg.senderRole === "doctor" ? "care-msg-patient" : "care-msg-doctor"}`}
+                          >
+                            <div className="care-msg-meta">
+                              <strong>{msg.senderName}</strong>
+                              <span className={`badge ${msg.senderRole === "doctor" ? "badge-amber" : "badge-emerald"}`}>
+                                {msg.senderRole === "doctor" ? "Doctor" : "Patient"}
+                              </span>
+                            </div>
+                            <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{msg.text}</div>
+                            <div className="care-msg-foot">
+                              <small>{new Date(msg.createdAt).toLocaleString()}</small>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleSendReply(cg.grantId, cg.clinicianId, cg.clinicianName);
+                      }}
+                    >
+                      <label className="field">
+                        Reply as {isDoctor && user?.fullName ? user.fullName : cg.clinicianName}
+                        <textarea
+                          value={replyDrafts[cg.grantId] || ""}
+                          rows={2}
+                          onChange={(e) =>
+                            setReplyDrafts((prev) => ({ ...prev, [cg.grantId]: e.target.value }))
+                          }
+                          placeholder="Write your clinical follow-up reply…"
+                        />
+                      </label>
+                      <div className="btn-row mt-2">
+                        <button
+                          type="submit"
+                          className="btn btn-primary"
+                          disabled={!(replyDrafts[cg.grantId] || "").trim()}
+                        >
+                          Send Reply
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </section>
+              );
+            })}
+          {activePerms.map((perm) => {
           const sharedReports = state.reports.filter((r) => perm.grantedReportIds.includes(r.id));
           const sharedChart = perm.includeActiveNutritionChart ? state.activeNutritionChart : null;
           const localThread = (state.careMessages ?? []).filter((m) => m.grantId === perm.id);
@@ -515,7 +664,8 @@ export const ClinicianPortalPage: React.FC<{ navigate: (route: WorkspaceRoute) =
               </div>
             </section>
           );
-        })
+        })}
+        </>
       )}
     </>
   );

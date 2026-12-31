@@ -61,12 +61,13 @@ import {
   selectPipelineSteps,
 } from "../store/selectors";
 import { getFirebaseEnvConfig, isFirebaseReady } from "../lib/firebase";
-import { sanitizeReportForCloud } from "../lib/firestoreSync";
+import { mergeRegisteredDoctors, sanitizeReportForCloud } from "../lib/firestoreSync";
 import { workspaceReducer } from "../store/workspaceStore";
 import { formatReportSharingLabel, getReportPanelLabel } from "../pages/MessagesAccessPage";
 import {
   AUTH_ACCOUNTS_KEY,
   createLocalAccount,
+  getRegisteredDoctorListings,
   loadSessionUser,
   signInLocalAccount,
   signOutLocalSession,
@@ -1731,5 +1732,46 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
     expect(cloudRpt.panelLabel).toBe("CBC & Inflammation Panel");
     expect(JSON.stringify(cloudRpt)).not.toContain("SECRET_RAW_OCR");
     expect(JSON.stringify(cloudRpt)).not.toContain("secret_patient_scan.pdf");
+  });
+
+  it("publishes newly registered Doctor accounts into Find a doctor listings without leaking credentials", async () => {
+    const map = new Map<string, string>();
+    const memStorage: StorageLike = {
+      getItem: (k) => map.get(k) ?? null,
+      setItem: (k, v) => {
+        map.set(k, v);
+      },
+      removeItem: (k) => {
+        map.delete(k);
+      },
+    };
+
+    const res = await createLocalAccount(
+      {
+        fullName: "Dr. Kabir Sharma",
+        email: "kabir@markcare.org",
+        password: "strongPassword123",
+        role: "doctor",
+        specialty: "Cardiology",
+        clinicName: "HeartFirst Clinic",
+      },
+      memStorage
+    );
+    expect(res.ok).toBe(true);
+
+    const localDoctors = getRegisteredDoctorListings(memStorage);
+    expect(localDoctors).toHaveLength(1);
+    expect(localDoctors[0].name).toBe("Dr. Kabir Sharma");
+    expect(localDoctors[0].specialty).toBe("Cardiology");
+    expect(localDoctors[0].isRegisteredDoctor).toBe(true);
+    expect(localDoctors[0].doctorEmail).toBe("kabir@markcare.org");
+    expect(JSON.stringify(localDoctors)).not.toContain("strongPassword123");
+    expect(JSON.stringify(localDoctors)).not.toContain("passwordHash");
+
+    // Deduplicates local + cloud copies by email/id
+    const merged = mergeRegisteredDoctors(localDoctors, [
+      { ...localDoctors[0], id: "cloud-uid-99" },
+    ]);
+    expect(merged).toHaveLength(1);
   });
 });

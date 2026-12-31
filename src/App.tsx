@@ -66,7 +66,32 @@ export const App: React.FC = () => {
   const [route, setRoute] = useState<WorkspaceRoute>(readRouteFromHash);
   const [selectedClinician, setSelectedClinician] = useState<ClinicianListing | null>(null);
   const [doctorPreset, setDoctorPreset] = useState<SpecialistRecommendation | null>(null);
+  const [doctorPatientPreview, setDoctorPatientPreview] = useState(false);
   const hydratedCloudUidRef = useRef<string | null>(null);
+  const prevAuthKeyRef = useRef<string>("");
+
+  const navigate = (next: WorkspaceRoute) => {
+    setRoute(next);
+    window.location.hash = next === "overview" ? "" : `#/${next}`;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  // Auto-route Doctors straight into the dedicated Doctor Portal on sign-in / sign-up
+  useEffect(() => {
+    const nextKey = user ? `${user.id}:${user.role}` : "";
+    if (nextKey !== prevAuthKeyRef.current) {
+      prevAuthKeyRef.current = nextKey;
+      if (user?.role === "doctor") {
+        setDoctorPatientPreview(false);
+        navigate("clinician");
+      } else if (!user) {
+        setDoctorPatientPreview(false);
+      } else if (user.role === "patient" && route === "clinician") {
+        setDoctorPatientPreview(false);
+        navigate("overview");
+      }
+    }
+  }, [user?.id, user?.role]);
 
   // Pull cloud profile baseline safely once per Firebase login (never wipes local guest reports)
   useEffect(() => {
@@ -97,12 +122,6 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const navigate = (next: WorkspaceRoute) => {
-    setRoute(next);
-    window.location.hash = next === "overview" ? "" : `#/${next}`;
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
   if (!hydrated) {
     return (
       <div style={{ padding: 40, textAlign: "center" }}>
@@ -113,7 +132,12 @@ export const App: React.FC = () => {
 
   return (
     <ErrorBoundary>
-      <Shell route={route} navigate={navigate}>
+      <Shell
+        route={route}
+        navigate={navigate}
+        doctorPatientPreview={doctorPatientPreview}
+        onToggleDoctorPatientPreview={setDoctorPatientPreview}
+      >
         {route === "overview" && <OverviewPage navigate={navigate} />}
         {route === "profile" && <ProfilePage />}
         {route === "reports" && (

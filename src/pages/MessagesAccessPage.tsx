@@ -4,8 +4,10 @@ import {
   classifyDetectedReportType,
   recommendSpecialistForReport,
 } from "../engines/reportExplanationEngine";
-import { useAuth } from "../lib/authStore";
+import { getRegisteredDoctorListings, useAuth } from "../lib/authStore";
 import {
+  fetchRegisteredDoctorsCloud,
+  mergeRegisteredDoctors,
   sendCareMessageCloud,
   subscribeCareMessagesCloud,
   syncWorkspaceToCloud,
@@ -47,6 +49,20 @@ export const MessagesAccessPage: React.FC<Props> = ({ navigate, preselectedClini
   const { user, openAuthModal } = useAuth();
 
   const activeReport = selectActiveReport(state);
+  const [cloudDoctors, setCloudDoctors] = useState<ClinicianListing[]>([]);
+
+  useEffect(() => {
+    void fetchRegisteredDoctorsCloud().then(setCloudDoctors);
+  }, []);
+
+  const allClinicians = useMemo(() => {
+    const reg = mergeRegisteredDoctors(getRegisteredDoctorListings(), cloudDoctors);
+    const merged = [...reg, ...PROTOTYPE_CLINICIANS];
+    if (preselectedClinician && !merged.some((c) => c.id === preselectedClinician.id)) {
+      return [preselectedClinician, ...merged];
+    }
+    return merged;
+  }, [cloudDoctors, preselectedClinician]);
 
   const { recommendedClinicians, otherClinicians, recSpecialtyLabel } = useMemo(() => {
     const rec = activeReport
@@ -56,8 +72,8 @@ export const MessagesAccessPage: React.FC<Props> = ({ navigate, preselectedClini
     if (rec?.specialty) matchSet.add(rec.specialty.toLowerCase());
     if (rec?.secondarySpecialty) matchSet.add(rec.secondarySpecialty.toLowerCase());
 
-    const recList = PROTOTYPE_CLINICIANS.filter((c) => matchSet.has(c.specialty.toLowerCase()));
-    const restList = [...PROTOTYPE_CLINICIANS]
+    const recList = allClinicians.filter((c) => matchSet.has(c.specialty.toLowerCase()));
+    const restList = [...allClinicians]
       .filter((c) => !matchSet.has(c.specialty.toLowerCase()))
       .sort((a, b) => a.specialty.localeCompare(b.specialty) || a.name.localeCompare(b.name));
 
@@ -65,7 +81,7 @@ export const MessagesAccessPage: React.FC<Props> = ({ navigate, preselectedClini
       ? [rec.specialty, rec.secondarySpecialty].filter(Boolean).join(" / ")
       : "";
     return { recommendedClinicians: recList, otherClinicians: restList, recSpecialtyLabel: label };
-  }, [activeReport?.id]);
+  }, [activeReport?.id, allClinicians]);
 
   const defaultClinicianId =
     preselectedClinician?.id ?? recommendedClinicians[0]?.id ?? PROTOTYPE_CLINICIANS[0].id;
@@ -100,9 +116,17 @@ export const MessagesAccessPage: React.FC<Props> = ({ navigate, preselectedClini
   }, [state.reports]);
 
   const clinician =
-    PROTOTYPE_CLINICIANS.find((c) => c.id === selectedClinicianId) ??
+    allClinicians.find((c) => c.id === selectedClinicianId) ??
     recommendedClinicians[0] ??
+    allClinicians[0] ??
     PROTOTYPE_CLINICIANS[0];
+
+  // Auto-fill registered doctor's email for seamless cross-device Firebase sharing
+  useEffect(() => {
+    if (clinician?.doctorEmail) {
+      setDoctorEmailInput(clinician.doctorEmail);
+    }
+  }, [clinician?.id, clinician?.doctorEmail]);
   const activePerms = selectActivePermissions(state);
   const revokedCount = state.accessPermissions.filter((p) => p.status === "revoked").length;
   const existingActiveGrant = activePerms.find((p) => p.clinicianId === clinician.id) ?? null;
@@ -151,7 +175,7 @@ export const MessagesAccessPage: React.FC<Props> = ({ navigate, preselectedClini
         permission: nextPerm,
         reports: state.reports,
         activeChart: state.activeNutritionChart,
-        doctorEmail: doctorEmailInput.trim() || undefined,
+        doctorEmail: doctorEmailInput.trim() || clinician.doctorEmail || undefined,
       });
       void syncWorkspaceToCloud(user.id, state);
     }

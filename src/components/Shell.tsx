@@ -30,15 +30,29 @@ const ROUTE_TITLES: Record<WorkspaceRoute, string> = {
   clinician: "MarkCare Clinician Portal",
 };
 
+const DOCTOR_NAV_ITEMS: Array<{ route: WorkspaceRoute; label: string; icon: string }> = [
+  { route: "clinician", label: "Shared Patients & Chats", icon: "/assets/nav-messages.svg" },
+  { route: "profile", label: "Doctor Profile", icon: "/assets/nav-profile.svg" },
+];
+
 interface Props {
   route: WorkspaceRoute;
   navigate: (route: WorkspaceRoute) => void;
+  doctorPatientPreview?: boolean;
+  onToggleDoctorPatientPreview?: (preview: boolean) => void;
   children: React.ReactNode;
 }
 
-export const Shell: React.FC<Props> = ({ route, navigate, children }) => {
+export const Shell: React.FC<Props> = ({
+  route,
+  navigate,
+  doctorPatientPreview = false,
+  onToggleDoctorPatientPreview,
+  children,
+}) => {
   const { state, updateProfile } = useWorkspace();
   const { user, openAuthModal, signOut, authToast, clearAuthToast } = useAuth();
+  const isDoctorPortal = user?.role === "doctor" && !doctorPatientPreview;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
@@ -97,7 +111,9 @@ export const Shell: React.FC<Props> = ({ route, navigate, children }) => {
               <span className="brand-wordmark">
                 Mark<span className="brand-accent">Care</span>
               </span>
-              <span className="brand-sub">BIOMARKER WORKSPACE</span>
+              <span className="brand-sub">
+                {isDoctorPortal ? "DOCTOR WORKSPACE" : "BIOMARKER WORKSPACE"}
+              </span>
             </span>
           </button>
           <button
@@ -110,13 +126,15 @@ export const Shell: React.FC<Props> = ({ route, navigate, children }) => {
           </button>
         </div>
 
-        <p className="nav-section-label">Your workspace</p>
-        <nav className="sidebar-nav" aria-label="Patient navigation">
-          {NAV_ITEMS.map((item) => {
+        <p className="nav-section-label">
+          {isDoctorPortal ? "Doctor portal" : "Your workspace"}
+        </p>
+        <nav className="sidebar-nav" aria-label={isDoctorPortal ? "Doctor navigation" : "Patient navigation"}>
+          {(isDoctorPortal ? DOCTOR_NAV_ITEMS : NAV_ITEMS).map((item) => {
             const badge =
               item.route === "reports" && reportCount > 0
                 ? String(reportCount)
-                : item.route === "messages" && grantCount > 0
+                : (item.route === "messages" || item.route === "clinician") && grantCount > 0
                 ? String(grantCount)
                 : null;
             return (
@@ -139,7 +157,11 @@ export const Shell: React.FC<Props> = ({ route, navigate, children }) => {
                   <span>{item.label}</span>
                 </span>
                 {badge && (
-                  <span className={`nav-badge ${item.route === "messages" ? "emerald" : "active"}`}>
+                  <span
+                    className={`nav-badge ${
+                      item.route === "messages" || item.route === "clinician" ? "emerald" : "active"
+                    }`}
+                  >
                     {badge}
                   </span>
                 )}
@@ -156,18 +178,58 @@ export const Shell: React.FC<Props> = ({ route, navigate, children }) => {
             aria-label="Inspect local browser privacy boundary"
           >
             <span className="status-dot" aria-hidden="true" />
-            <span>Private · Local Browser</span>
+            <span>{isDoctorPortal ? "Private · Clinical Review" : "Private · Local Browser"}</span>
           </button>
 
-          <button
-            type="button"
-            className="clinician-portal-btn"
-            aria-current={route === "clinician" ? "page" : undefined}
-            onClick={() => handleNav("clinician")}
-          >
-            <span>Clinician portal</span>
-            <span aria-hidden="true">↗</span>
-          </button>
+          {isDoctorPortal ? (
+            <>
+              <button
+                type="button"
+                className="clinician-portal-btn"
+                onClick={() => {
+                  onToggleDoctorPatientPreview?.(true);
+                  handleNav("overview");
+                }}
+              >
+                <span>Switch to Patient View</span>
+                <span aria-hidden="true">→</span>
+              </button>
+              <button
+                type="button"
+                className="clinician-portal-btn"
+                style={{ color: "var(--danger)" }}
+                onClick={() => {
+                  onToggleDoctorPatientPreview?.(false);
+                  signOut();
+                  handleNav("overview");
+                }}
+              >
+                <span>Sign out</span>
+                <span aria-hidden="true">↗</span>
+              </button>
+            </>
+          ) : user?.role === "doctor" && doctorPatientPreview ? (
+            <button
+              type="button"
+              className="clinician-portal-btn"
+              onClick={() => {
+                onToggleDoctorPatientPreview?.(false);
+                handleNav("clinician");
+              }}
+            >
+              <span>← Back to Doctor Portal</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="clinician-portal-btn"
+              aria-current={route === "clinician" ? "page" : undefined}
+              onClick={() => handleNav("clinician")}
+            >
+              <span>Clinician portal</span>
+              <span aria-hidden="true">↗</span>
+            </button>
+          )}
         </div>
       </aside>
 
@@ -184,9 +246,13 @@ export const Shell: React.FC<Props> = ({ route, navigate, children }) => {
             </button>
             <div>
               <p className="eyebrow">
-                {route === "clinician" ? "SCOPED CLINICAL REVIEW" : "PERSONAL HEALTH WORKSPACE"}
+                {isDoctorPortal || route === "clinician"
+                  ? "MARKCARE CLINICIAN PORTAL"
+                  : "PERSONAL HEALTH WORKSPACE"}
               </p>
-              <h1 className="page-title">{ROUTE_TITLES[route]}</h1>
+              <h1 className="page-title">
+                {isDoctorPortal && route === "profile" ? "Doctor Profile" : ROUTE_TITLES[route]}
+              </h1>
             </div>
           </div>
 
@@ -300,7 +366,7 @@ export const Shell: React.FC<Props> = ({ route, navigate, children }) => {
       <AuthModal />
       <EmergencyModal open={emergencyOpen} onClose={() => setEmergencyOpen(false)} />
       <PrivacyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
-      <FloatingAssistantWidget route={route} navigate={navigate} />
+      {!isDoctorPortal && <FloatingAssistantWidget route={route} navigate={navigate} />}
     </div>
   );
 };

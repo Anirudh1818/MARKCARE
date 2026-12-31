@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -13,6 +14,7 @@ import { getAccurateReportFocusLabel } from "../store/selectors";
 import type {
   AccessPermission,
   CareMessage,
+  ClinicianListing,
   NutritionChart,
   PatientProfile,
   ReviewedReport,
@@ -283,4 +285,95 @@ export function subscribeActiveGrantsForDoctorCloud(
   } catch {
     return null;
   }
+}
+
+export interface PublicDoctorDirectoryEntry {
+  id: string;
+  fullName: string;
+  specialty: string;
+  clinicName?: string;
+  doctorEmail?: string;
+  consultationMode: "Telehealth" | "In-person" | "Both";
+  createdAt: string;
+}
+
+/**
+ * Publishes a registered doctor's public directory card to Firestore `doctors/{uid}`
+ * so patients can find them in "Find a doctor" across devices.
+ */
+export async function upsertDoctorDirectoryCloud(entry: PublicDoctorDirectoryEntry): Promise<void> {
+  const db = getFirebaseDb();
+  if (!db || !entry.id) return;
+  try {
+    await setDoc(
+      doc(db, "doctors", entry.id),
+      stripUndefined({
+        id: entry.id,
+        fullName: entry.fullName.trim().slice(0, 120),
+        specialty: (entry.specialty || "Internal Medicine").trim().slice(0, 120),
+        ...(entry.clinicName?.trim() ? { clinicName: entry.clinicName.trim().slice(0, 160) } : {}),
+        ...(entry.doctorEmail?.trim()
+          ? { doctorEmail: entry.doctorEmail.trim().toLowerCase().slice(0, 254) }
+          : {}),
+        consultationMode: entry.consultationMode,
+        createdAt: entry.createdAt,
+      }),
+      { merge: true }
+    );
+  } catch {
+    // Non-blocking fallback
+  }
+}
+
+export function publicDoctorToListing(entry: PublicDoctorDirectoryEntry): ClinicianListing {
+  return {
+    id: entry.id,
+    name: entry.fullName,
+    credential: "MD",
+    specialty: entry.specialty || "Internal Medicine",
+    careFocuses: [
+      "Obesity & weight care",
+      "High blood pressure",
+      "Blood sugar & metabolic health",
+    ],
+    consultationMode: entry.consultationMode || "Both",
+    city: entry.clinicName || "MarkCare Network",
+    state: "",
+    region: "United States",
+    bio: entry.clinicName
+      ? `Registered MarkCare clinician at ${entry.clinicName}. Available for permission-gated report review & messaging.`
+      : "Registered MarkCare clinician. Available for permission-gated report review & messaging.",
+    isPrototypeListing: false,
+    isRegisteredDoctor: true,
+    doctorEmail: entry.doctorEmail,
+  };
+}
+
+export async function fetchRegisteredDoctorsCloud(): Promise<ClinicianListing[]> {
+  const db = getFirebaseDb();
+  if (!db) return [];
+  try {
+    const snap = await getDocs(collection(db, "doctors"));
+    return snap.docs
+      .map((d) => d.data() as PublicDoctorDirectoryEntry)
+      .filter((d) => d && d.id && d.fullName)
+      .map(publicDoctorToListing);
+  } catch {
+    return [];
+  }
+}
+
+export function mergeRegisteredDoctors(
+  localDoctors: ClinicianListing[],
+  cloudDoctors: ClinicianListing[]
+): ClinicianListing[] {
+  const seen = new Set<string>();
+  const out: ClinicianListing[] = [];
+  for (const docItem of [...localDoctors, ...cloudDoctors]) {
+    const key = (docItem.doctorEmail || docItem.id).trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(docItem);
+  }
+  return out;
 }

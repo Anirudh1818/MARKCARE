@@ -6,6 +6,11 @@ import {
   searchCliniciansWithFallback,
 } from "../data/clinicianDirectory";
 import type { SpecialistRecommendation } from "../engines/reportExplanationEngine";
+import { getRegisteredDoctorListings } from "../lib/authStore";
+import {
+  fetchRegisteredDoctorsCloud,
+  mergeRegisteredDoctors,
+} from "../lib/firestoreSync";
 import {
   ALL_HEALTH_FOCUSES,
   US_EMERGENCY_AREAS,
@@ -67,7 +72,17 @@ export const DoctorsPage: React.FC<Props> = ({
   const [mode, setMode] = useState<"All" | "Telehealth" | "In-person">("All");
   const [includeSnapshot, setIncludeSnapshot] = useState(true);
   const [snapshotListings, setSnapshotListings] = useState<ClinicianListing[]>([]);
+  const [cloudDoctors, setCloudDoctors] = useState<ClinicianListing[]>([]);
   const [geoStatus, setGeoStatus] = useState("");
+
+  useEffect(() => {
+    void fetchRegisteredDoctorsCloud().then(setCloudDoctors);
+  }, []);
+
+  const registeredDoctors = useMemo(
+    () => mergeRegisteredDoctors(getRegisteredDoctorListings(), cloudDoctors),
+    [cloudDoctors]
+  );
 
   useEffect(() => {
     if (doctorPreset) {
@@ -84,8 +99,11 @@ export const DoctorsPage: React.FC<Props> = ({
   }, [includeSnapshot, snapshotListings.length]);
 
   const combined = useMemo(
-    () => (includeSnapshot ? [...PROTOTYPE_CLINICIANS, ...snapshotListings] : PROTOTYPE_CLINICIANS),
-    [includeSnapshot, snapshotListings]
+    () =>
+      includeSnapshot
+        ? [...registeredDoctors, ...PROTOTYPE_CLINICIANS, ...snapshotListings]
+        : [...registeredDoctors, ...PROTOTYPE_CLINICIANS],
+    [includeSnapshot, registeredDoctors, snapshotListings]
   );
 
   const searchResult = useMemo(
@@ -283,8 +301,20 @@ export const DoctorsPage: React.FC<Props> = ({
                     <strong>
                       {c.name} {c.credential ? `· ${c.credential}` : ""}
                     </strong>
-                    <span className={`badge ${c.isRegistrySnapshot ? "badge-neutral" : "badge-emerald"}`}>
-                      {c.isRegistrySnapshot ? "CMS NPPES" : "Prototype"}
+                    <span
+                      className={`badge ${
+                        c.isRegisteredDoctor
+                          ? "badge-emerald"
+                          : c.isRegistrySnapshot
+                          ? "badge-neutral"
+                          : "badge-emerald"
+                      }`}
+                    >
+                      {c.isRegisteredDoctor
+                        ? "Registered"
+                        : c.isRegistrySnapshot
+                        ? "CMS NPPES"
+                        : "Prototype"}
                     </span>
                   </div>
                   <p className="small" style={{ margin: 0, color: "var(--primary-text)", fontWeight: 700 }}>
@@ -312,7 +342,7 @@ export const DoctorsPage: React.FC<Props> = ({
                     ))}
                   </div>
                   <div className="btn-row mt-1">
-                    {c.isPrototypeListing ? (
+                    {c.isPrototypeListing || c.isRegisteredDoctor ? (
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"

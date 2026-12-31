@@ -52,6 +52,20 @@ rules_version = '2';
 //   - text:        string (required, non-empty after trim, < 2000 chars)
 //   - createdAt:   string (required, ISO 8601 date string, 10..40 chars)
 //
+// Collection: doctors/{uid}
+// Document ID: Doctor Firebase Auth UID (1..128 chars)
+// Visibility: Intentionally public clinician directory card (explicitly requested)
+//             for patient "Find a doctor" search across browsers/devices.
+//             Contains NO patient data, NO passwords, and NO private user profile data.
+// Fields:
+//   - id:               string (required, must equal {uid}, 1..128 chars, immutable)
+//   - fullName:         string (required, 2..120 chars)
+//   - specialty:        string (required, 2..120 chars)
+//   - clinicName:       string (optional, 0..160 chars)
+//   - doctorEmail:      string (optional, valid email, 5..254 chars)
+//   - consultationMode: string (required, "Telehealth" | "In-person" | "Both")
+//   - createdAt:        string (required, ISO 8601 date string, 10..40 chars, immutable)
+//
 // Note on timestamps:
 //   ISO 8601 string validation checks format only (not calendar validity such as Feb 31
 //   or server clock accuracy). Consider migrating createdAt/updatedAt to native Firestore
@@ -312,6 +326,33 @@ service cloud.firestore {
       );
     }
 
+    function isValidDoctorDirectoryEntry(data, uid) {
+      return hasOnlyAllowedFields(data, [
+               'id',
+               'fullName',
+               'specialty',
+               'clinicName',
+               'doctorEmail',
+               'consultationMode',
+               'createdAt'
+             ]) &&
+             hasRequiredFields(data, [
+               'id',
+               'fullName',
+               'specialty',
+               'consultationMode',
+               'createdAt'
+             ]) &&
+             isValidString(data.id, 1, 128) &&
+             data.id == uid &&
+             isValidString(data.fullName, 2, 120) &&
+             isValidString(data.specialty, 2, 120) &&
+             isValidOptionalStringField(data, 'clinicName', 0, 160) &&
+             (!('doctorEmail' in data) || isValidEmail(data.doctorEmail)) &&
+             data.consultationMode in ['Telehealth', 'In-person', 'Both'] &&
+             isValidIsoDateString(data.createdAt);
+    }
+
     // ===============================================================
     // 1. User Profiles (users/{uid}) — contains PII (email)
     // ===============================================================
@@ -400,7 +441,28 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // 5. Default Deny Catch-All
+    // 5. Public Clinician Directory (doctors/{uid})
+    // ===============================================================
+    match /doctors/{uid} {
+      // Intentionally public directory listing for patient "Find a doctor" search.
+      // Contains clinician directory card metadata only — never patient data,
+      // passwords, or private users/{uid} profile fields.
+      allow read: if true;
+
+      allow create: if isOwner(uid) &&
+                       isValidDoctorDirectoryEntry(request.resource.data, uid);
+
+      // Keep id and createdAt immutable; validate full schema on every update.
+      allow update: if isOwner(uid) &&
+                       isValidDoctorDirectoryEntry(request.resource.data, uid) &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       areImmutableFieldsUnchanged(['id', 'createdAt']);
+
+      allow delete: if isOwner(uid);
+    }
+
+    // ===============================================================
+    // 6. Default Deny Catch-All
     // ===============================================================
     match /{document=**} {
       allow read, write: if false;

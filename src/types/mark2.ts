@@ -333,6 +333,8 @@ export interface ClinicianListing {
   bio: string;
   isPrototypeListing: boolean;
   isRegistrySnapshot?: boolean;
+  isRegisteredDoctor?: boolean;
+  doctorEmail?: string;
   sourceUrl?: string;
 }
 
