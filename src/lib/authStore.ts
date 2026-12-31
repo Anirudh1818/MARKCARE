@@ -60,6 +60,126 @@ export const AUTH_ACCOUNTS_KEY = "mark2_auth_accounts_v1";
 export const AUTH_SESSION_KEY = "mark2_auth_session_v1";
 export const REGISTERED_DOCTORS_CACHE_KEY = "markcare:directory:doctors_cache:v2";
 const LEGACY_DOCTORS_CACHE_KEY = "mark2_registered_doctors_v1";
+const LAST_KNOWN_ROLE_KEY = "markcare:auth:last_role_v1";
+
+/**
+ * Pure helper resolving an account's role on session hydration so a failed or
+ * delayed `users/{uid}` read NEVER silently downgrades a Doctor account to Patient.
+ */
+export function resolveHydratedRole(opts: {
+  remoteRole?: string | null;
+  doctorDocExists: boolean;
+  cachedRole?: AuthRole | null;
+}): AuthRole {
+  if (opts.remoteRole === "doctor") return "doctor";
+  if (opts.remoteRole === "patient") return "patient";
+  if (opts.doctorDocExists) return "doctor";
+  if (opts.cachedRole === "doctor") return "doctor";
+  return "patient";
+}
+
+export type RoleGateDecision =
+  | { allow: true; role: AuthRole; needsDoctorRegistration: boolean }
+  | { allow: false; error: string; conflictRole: AuthRole };
+
+/**
+ * Pure strict portal role-enforcement check used for both Email/Password AND
+ * Google sign-in across Firebase and local modes.
+ */
+export function evaluatePortalRoleGate(
+  expectedRole: AuthRole | undefined,
+  existingRole: AuthRole | null,
+  doctorDocExists: boolean,
+  isNewGoogleUser = false
+): RoleGateDecision {
+  const actualRole: AuthRole | null =
+    existingRole === "doctor" || existingRole === "patient"
+      ? existingRole
+      : doctorDocExists
+      ? "doctor"
+      : null;
+
+  if (expectedRole === "doctor") {
+    if (actualRole === "patient") {
+      return {
+        allow: false,
+        conflictRole: "patient",
+        error:
+          "This email is already registered as a Patient account. Doctor Login only accepts Doctor accounts — please use a separate email to create a Doctor account, or sign in via Patient Sign In.",
+      };
+    }
+    if (actualRole === "doctor") {
+      return { allow: true, role: "doctor", needsDoctorRegistration: false };
+    }
+    return { allow: true, role: "doctor", needsDoctorRegistration: isNewGoogleUser };
+  }
+
+  if (expectedRole === "patient") {
+    if (actualRole === "doctor") {
+      return {
+        allow: false,
+        conflictRole: "doctor",
+        error: "This email is registered as a Doctor account — please use Doctor Login.",
+      };
+    }
+    return { allow: true, role: "patient", needsDoctorRegistration: false };
+  }
+
+  return { allow: true, role: actualRole ?? "patient", needsDoctorRegistration: false };
+}
+
+function readLastKnownRoleMap(storage: StorageLike | null): Record<string, AuthRole> {
+  if (!storage) return {};
+  try {
+    const raw = storage.getItem(LAST_KNOWN_ROLE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, AuthRole>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function rememberUserRole(
+  uid: string,
+  role: AuthRole,
+  storage: StorageLike | null = getDefaultStorage()
+): void {
+  if (!storage || !uid) return;
+  try {
+    const map = readLastKnownRoleMap(storage);
+    map[uid] = role;
+    storage.setItem(LAST_KNOWN_ROLE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getLastKnownRole(
+  uid: string,
+  storage: StorageLike | null = getDefaultStorage()
+): AuthRole | null {
+  if (!storage || !uid) return null;
+  const val = readLastKnownRoleMap(storage)[uid];
+  return val === "doctor" || val === "patient" ? val : null;
+}
+
+/**
+ * Explicit in-flight auth transaction lock preventing `onAuthStateChanged` from
+ * prematurely hydrating a brand-new Doctor as `"patient"` before `users/{uid}`
+ * and `doctors/{uid}` finish writing.
+ */
+let authTransactionInProgress = false;
+let pendingGoogleDoctorUid: string | null = null;
+
+export function isAuthTransactionLocked(): boolean {
+  return authTransactionInProgress || pendingGoogleDoctorUid !== null;
+}
+
+export function setAuthTransactionLockForTest(locked: boolean): void {
+  authTransactionInProgress = locked;
+  if (!locked) pendingGoogleDoctorUid = null;
+}
 
 export const MARK2_AUTH_SPECIALTIES = [
   "Internal Medicine",
@@ -158,8 +278,11 @@ async function upsertFirestoreUserProfile(
         ...(user.zip ? { zip: user.zip } : {}),
         ...(user.consultationMode ? { consultationMode: user.consultationMode } : {}),
         createdAt: user.createdAt,
+        updatedAt: new Date().toISOString(),
       })
     ) as Record<string, unknown>;
+    // Always remember last-known role for this UID locally to guard reload hydration
+    rememberUserRole(user.id, user.role);
     // Sequential write: ALWAYS write private users/{uid} FIRST, then public doctors/{uid} SECOND (ZERO email)
     await setDoc(doc(db, "users", user.id), clean, { merge: true });
 
@@ -199,6 +322,18 @@ async function loadFirestoreUserProfile(uid: string): Promise<Partial<AuthUser> 
   if (!db) return null;
   try {
     const snap = await getDoc(doc(db, "users", uid));
+    if (!snap.exists()) return null;
+    return snap.data() as Partial<AuthUser>;
+  } catch {
+    return null;
+  }
+}
+
+async function loadFirestoreDoctorDoc(uid: string): Promise<Partial<AuthUser> | null> {
+  const db = getFirebaseDb();
+  if (!db) return null;
+  try {
+    const snap = await getDoc(doc(db, "doctors", uid));
     if (!snap.exists()) return null;
     return snap.data() as Partial<AuthUser>;
   } catch {
@@ -411,10 +546,32 @@ export interface CreateAccountInput {
   consultationMode?: DoctorConsultMode;
 }
 
+export interface PendingDoctorGoogleProfile {
+  uid: string;
+  fullName: string;
+  email: string;
+  emailVerified: boolean;
+  createdAt: string;
+}
+
+export interface CompleteGoogleDoctorInput {
+  fullName: string;
+  specialty: string;
+  licenseNumber: string;
+  city: string;
+  state: string;
+  zip?: string;
+  clinicName?: string;
+  consultationMode: DoctorConsultMode;
+}
+
 export interface AuthResult {
   ok: boolean;
   user?: AuthUser;
   error?: string;
+  conflictRole?: AuthRole;
+  needsDoctorRegistration?: boolean;
+  pendingDoctorGoogle?: PendingDoctorGoogleProfile;
 }
 
 export async function createLocalAccount(
@@ -462,6 +619,7 @@ export async function createLocalAccount(
 
   writeAccounts(storage, [...accounts, record]);
   const pub = toPublicUser(record);
+  rememberUserRole(pub.id, pub.role, storage);
   if (pub.role === "doctor") {
     cacheRegisteredDoctorLocally(pub, storage);
   }
@@ -472,7 +630,8 @@ export async function createLocalAccount(
 export async function signInLocalAccount(
   emailInput: string,
   password: string,
-  storage: StorageLike | null = getDefaultStorage()
+  storage: StorageLike | null = getDefaultStorage(),
+  expectedRole?: AuthRole
 ): Promise<AuthResult> {
   const email = normalizeEmail(emailInput);
   if (!isValidEmail(email)) {
@@ -493,7 +652,13 @@ export async function signInLocalAccount(
     return { ok: false, error: "Incorrect password. Please try again." };
   }
 
+  const gate = evaluatePortalRoleGate(expectedRole, match.role, match.role === "doctor", false);
+  if (!gate.allow) {
+    return { ok: false, error: gate.error, conflictRole: gate.conflictRole };
+  }
+
   const pub = toPublicUser(match);
+  rememberUserRole(pub.id, pub.role, storage);
   writeSession(storage, pub);
   return { ok: true, user: pub };
 }
@@ -622,8 +787,13 @@ interface AuthContextValue {
   openAuthModal: (tab?: "signin" | "signup", defaultRole?: AuthRole, lockRole?: boolean) => void;
   closeAuthModal: () => void;
   createAccount: (input: CreateAccountInput) => Promise<AuthResult>;
-  signIn: (email: string, password: string) => Promise<AuthResult>;
-  signInWithGoogle: (defaultRole?: AuthRole) => Promise<AuthResult>;
+  signIn: (email: string, password: string, expectedRole?: AuthRole) => Promise<AuthResult>;
+  signInWithGoogle: (expectedRole?: AuthRole) => Promise<AuthResult>;
+  completePendingGoogleDoctor: (
+    pending: PendingDoctorGoogleProfile,
+    details: CompleteGoogleDoctorInput
+  ) => Promise<AuthResult>;
+  cancelPendingGoogleDoctor: () => Promise<void>;
   resendVerificationEmail: () => Promise<{ ok: boolean; message: string }>;
   refreshEmailVerification: () => Promise<{ ok: boolean; verified: boolean; message: string }>;
   publishDoctorToDirectory: () => Promise<{ ok: boolean; error?: string }>;
@@ -667,30 +837,57 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const auth = getFirebaseAuth();
     if (!auth) return;
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      // CRITICAL: Never run premature hydration while sign-up / sign-in / Google registration is in flight
+      if (isAuthTransactionLocked()) {
+        return;
+      }
       if (!fbUser) {
         setUser(null);
         return;
       }
       const remote = await loadFirestoreUserProfile(fbUser.uid);
-      const role: AuthRole = remote?.role === "doctor" ? "doctor" : "patient";
+      if (isAuthTransactionLocked()) {
+        return;
+      }
+      // If users/{uid} is missing or failed to load, check public doctors/{uid} & cached role
+      const doctorDoc =
+        remote?.role === "doctor" || remote?.role === "patient"
+          ? null
+          : await loadFirestoreDoctorDoc(fbUser.uid);
+      if (isAuthTransactionLocked()) {
+        return;
+      }
+      const cachedRole = getLastKnownRole(fbUser.uid);
+      const role = resolveHydratedRole({
+        remoteRole: remote?.role ?? null,
+        doctorDocExists: Boolean(doctorDoc),
+        cachedRole,
+      });
+
       const mapped: AuthUser = {
         id: fbUser.uid,
-        fullName: remote?.fullName || fbUser.displayName || fbUser.email?.split("@")[0] || "MarkCare User",
+        fullName:
+          remote?.fullName ||
+          doctorDoc?.fullName ||
+          fbUser.displayName ||
+          fbUser.email?.split("@")[0] ||
+          "MarkCare User",
         email: fbUser.email || remote?.email || "",
         role,
-        specialty: remote?.specialty,
-        clinicName: remote?.clinicName,
-        licenseNumber: remote?.licenseNumber,
-        city: remote?.city,
-        state: remote?.state,
-        zip: remote?.zip,
-        consultationMode: remote?.consultationMode,
+        specialty: remote?.specialty || doctorDoc?.specialty,
+        clinicName: remote?.clinicName || doctorDoc?.clinicName,
+        licenseNumber: remote?.licenseNumber || doctorDoc?.licenseNumber,
+        city: remote?.city || doctorDoc?.city,
+        state: remote?.state || doctorDoc?.state,
+        zip: remote?.zip || doctorDoc?.zip,
+        consultationMode: remote?.consultationMode || doctorDoc?.consultationMode,
         emailVerified: fbUser.emailVerified,
         createdAt: remote?.createdAt || fbUser.metadata.creationTime || new Date().toISOString(),
         authProvider: "firebase",
       };
+      rememberUserRole(mapped.id, mapped.role);
       if (mapped.role === "doctor") {
-        // Auto-backfill public doctors/{uid} on login so previously registered doctors appear immediately
+        // Auto-heal users/{uid} (if missing) & backfill public doctors/{uid} (ZERO email)
         void upsertFirestoreUserProfile(mapped);
       }
       setUser(mapped);
@@ -724,6 +921,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           error: "Firebase Auth failed to initialize. Check your browser settings and reload.",
         };
       }
+      authTransactionInProgress = true;
       try {
         const fullName = input.fullName.trim();
         const email = normalizeEmail(input.email);
@@ -756,6 +954,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           createdAt: new Date().toISOString(),
           authProvider: "firebase",
         };
+        // Persist users/{uid} FIRST, doctors/{uid} SECOND (zero email), THEN commit React state
+        rememberUserRole(newUser.id, newUser.role);
         const profileRes = await upsertFirestoreUserProfile(newUser);
         setUser(newUser);
         if (!profileRes.ok) {
@@ -772,6 +972,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { ok: true, user: newUser };
       } catch (err) {
         return { ok: false, error: friendlyFirebaseAuthError(err) };
+      } finally {
+        authTransactionInProgress = false;
       }
     }
     const res = await createLocalAccount(input);
@@ -782,7 +984,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return res;
   }, [firebaseConfigured]);
 
-  const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
+  const signIn = useCallback(async (email: string, password: string, expectedRole?: AuthRole): Promise<AuthResult> => {
     if (firebaseConfigured) {
       const auth = getFirebaseAuth();
       if (!auth) {
@@ -791,42 +993,71 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           error: "Firebase Auth failed to initialize. Check your browser settings and reload.",
         };
       }
+      authTransactionInProgress = true;
       try {
         const cleanEmail = normalizeEmail(email);
         if (!isValidEmail(cleanEmail)) return { ok: false, error: "Please enter a valid email address." };
         const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
         const remote = await loadFirestoreUserProfile(cred.user.uid);
+        const doctorDoc =
+          remote?.role === "doctor" || remote?.role === "patient"
+            ? null
+            : await loadFirestoreDoctorDoc(cred.user.uid);
+        const existingRole: AuthRole | null =
+          remote?.role === "doctor" || remote?.role === "patient" ? remote.role : null;
+
+        const gate = evaluatePortalRoleGate(expectedRole, existingRole, Boolean(doctorDoc), false);
+        if (!gate.allow) {
+          try {
+            await firebaseSignOut(auth);
+          } catch {
+            // ignore
+          }
+          setUser(null);
+          return { ok: false, error: gate.error, conflictRole: gate.conflictRole };
+        }
+
+        const resolvedRole = gate.role;
         const mapped: AuthUser = {
           id: cred.user.uid,
-          fullName: remote?.fullName || cred.user.displayName || cleanEmail.split("@")[0],
+          fullName:
+            remote?.fullName ||
+            doctorDoc?.fullName ||
+            cred.user.displayName ||
+            cleanEmail.split("@")[0],
           email: cred.user.email || cleanEmail,
-          role: remote?.role === "doctor" ? "doctor" : "patient",
-          specialty: remote?.specialty,
-          clinicName: remote?.clinicName,
-          licenseNumber: remote?.licenseNumber,
-          city: remote?.city,
-          state: remote?.state,
-          zip: remote?.zip,
-          consultationMode: remote?.consultationMode,
+          role: resolvedRole,
+          specialty: remote?.specialty || doctorDoc?.specialty,
+          clinicName: remote?.clinicName || doctorDoc?.clinicName,
+          licenseNumber: remote?.licenseNumber || doctorDoc?.licenseNumber,
+          city: remote?.city || doctorDoc?.city,
+          state: remote?.state || doctorDoc?.state,
+          zip: remote?.zip || doctorDoc?.zip,
+          consultationMode: remote?.consultationMode || doctorDoc?.consultationMode,
           emailVerified: cred.user.emailVerified,
           createdAt: remote?.createdAt || new Date().toISOString(),
           authProvider: "firebase",
         };
-        setUser(mapped);
+        rememberUserRole(mapped.id, mapped.role);
         if (mapped.role === "doctor") {
           const syncRes = await upsertFirestoreUserProfile(mapped);
+          setUser(mapped);
           if (!syncRes.ok) {
             setAuthToast(`Signed in, but directory sync reported: ${syncRes.error}`);
             return { ok: true, user: mapped };
           }
+        } else {
+          setUser(mapped);
         }
         setAuthToast(`Welcome back, ${mapped.fullName.split(" ")[0]}!`);
         return { ok: true, user: mapped };
       } catch (err) {
         return { ok: false, error: friendlyFirebaseAuthError(err) };
+      } finally {
+        authTransactionInProgress = false;
       }
     }
-    const res = await signInLocalAccount(email, password);
+    const res = await signInLocalAccount(email, password, getDefaultStorage(), expectedRole);
     if (res.ok && res.user) {
       setUser(res.user);
       setAuthToast(`Welcome back, ${res.user.fullName.split(" ")[0]}!`);
@@ -834,31 +1065,76 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return res;
   }, [firebaseConfigured]);
 
-  const signInWithGoogle = useCallback(async (defaultRole: AuthRole = "patient"): Promise<AuthResult> => {
+  const signInWithGoogle = useCallback(async (expectedRole: AuthRole = "patient"): Promise<AuthResult> => {
     const auth = getFirebaseAuth();
     if (!firebaseConfigured || !auth) {
       return { ok: false, error: "Google sign-in requires Firebase configuration." };
     }
+    authTransactionInProgress = true;
     try {
       const provider = new GoogleAuthProvider();
       const cred = await signInWithPopup(auth, provider);
       const remote = await loadFirestoreUserProfile(cred.user.uid);
+      const doctorDoc =
+        remote?.role === "doctor" || remote?.role === "patient"
+          ? null
+          : await loadFirestoreDoctorDoc(cred.user.uid);
+      const existingRole: AuthRole | null =
+        remote?.role === "doctor" || remote?.role === "patient" ? remote.role : null;
+      const isNewGoogleUser = !remote && !doctorDoc;
+
+      const gate = evaluatePortalRoleGate(
+        expectedRole,
+        existingRole,
+        Boolean(doctorDoc),
+        isNewGoogleUser
+      );
+
+      if (!gate.allow) {
+        try {
+          await firebaseSignOut(auth);
+        } catch {
+          // ignore
+        }
+        setUser(null);
+        return { ok: false, error: gate.error, conflictRole: gate.conflictRole };
+      }
+
+      if (gate.needsDoctorRegistration) {
+        const pending: PendingDoctorGoogleProfile = {
+          uid: cred.user.uid,
+          fullName: cred.user.displayName || cred.user.email?.split("@")[0] || "",
+          email: cred.user.email || "",
+          emailVerified: cred.user.emailVerified,
+          createdAt: new Date().toISOString(),
+        };
+        // Hold lock so onAuthStateChanged NEVER emits `"patient"` while Doctor completes registration
+        pendingGoogleDoctorUid = cred.user.uid;
+        return { ok: true, needsDoctorRegistration: true, pendingDoctorGoogle: pending };
+      }
+
       const mapped: AuthUser = {
         id: cred.user.uid,
-        fullName: remote?.fullName || cred.user.displayName || cred.user.email?.split("@")[0] || "MarkCare User",
+        fullName:
+          remote?.fullName ||
+          doctorDoc?.fullName ||
+          cred.user.displayName ||
+          cred.user.email?.split("@")[0] ||
+          "MarkCare User",
         email: cred.user.email || "",
-        role: remote?.role === "doctor" ? "doctor" : defaultRole,
-        specialty: remote?.specialty,
-        clinicName: remote?.clinicName,
-        licenseNumber: remote?.licenseNumber,
-        city: remote?.city,
-        state: remote?.state,
-        zip: remote?.zip,
-        consultationMode: remote?.consultationMode,
+        role: gate.role,
+        specialty: remote?.specialty || doctorDoc?.specialty,
+        clinicName: remote?.clinicName || doctorDoc?.clinicName,
+        licenseNumber: remote?.licenseNumber || doctorDoc?.licenseNumber,
+        city: remote?.city || doctorDoc?.city,
+        state: remote?.state || doctorDoc?.state,
+        zip: remote?.zip || doctorDoc?.zip,
+        consultationMode: remote?.consultationMode || doctorDoc?.consultationMode,
         emailVerified: cred.user.emailVerified,
         createdAt: remote?.createdAt || new Date().toISOString(),
         authProvider: "firebase",
       };
+      rememberUserRole(mapped.id, mapped.role);
       if (!remote || mapped.role === "doctor") {
         await upsertFirestoreUserProfile(mapped);
       }
@@ -867,7 +1143,81 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { ok: true, user: mapped };
     } catch (err) {
       return { ok: false, error: friendlyFirebaseAuthError(err) };
+    } finally {
+      authTransactionInProgress = false;
     }
+  }, [firebaseConfigured]);
+
+  const completePendingGoogleDoctor = useCallback(
+    async (
+      pending: PendingDoctorGoogleProfile,
+      details: CompleteGoogleDoctorInput
+    ): Promise<AuthResult> => {
+      authTransactionInProgress = true;
+      try {
+        const cleanName = details.fullName.trim();
+        if (cleanName.length < 2) {
+          return { ok: false, error: "Please enter your full name." };
+        }
+        if (details.licenseNumber.trim().length < 4) {
+          return {
+            ok: false,
+            error: "Please enter your Medical License or NPI number (at least 4 characters).",
+          };
+        }
+        if (details.city.trim().length < 2) {
+          return { ok: false, error: "Please enter your practice city so patients can find you." };
+        }
+        const newDoctor: AuthUser = {
+          id: pending.uid,
+          fullName: cleanName,
+          email: pending.email,
+          role: "doctor",
+          specialty: details.specialty.trim() || "Internal Medicine",
+          licenseNumber: details.licenseNumber.trim(),
+          city: details.city.trim(),
+          state: details.state.trim().toUpperCase(),
+          zip: details.zip?.trim() || undefined,
+          clinicName: details.clinicName?.trim() || undefined,
+          consultationMode: details.consultationMode || "Both",
+          emailVerified: pending.emailVerified,
+          createdAt: pending.createdAt,
+          authProvider: "firebase",
+        };
+        rememberUserRole(newDoctor.id, "doctor");
+        const res = await upsertFirestoreUserProfile(newDoctor);
+        pendingGoogleDoctorUid = null;
+        setUser(newDoctor);
+        if (!res.ok) {
+          setAuthToast(`Doctor account ready, but directory sync returned: ${res.error}`);
+        } else {
+          setAuthToast(
+            `Welcome, ${newDoctor.fullName.split(" ")[0]}! Your Doctor Portal & Find a Doctor listing are live.`
+          );
+        }
+        return { ok: true, user: newDoctor };
+      } catch (err) {
+        return { ok: false, error: friendlyFirebaseAuthError(err) };
+      } finally {
+        authTransactionInProgress = false;
+      }
+    },
+    []
+  );
+
+  const cancelPendingGoogleDoctor = useCallback(async () => {
+    pendingGoogleDoctorUid = null;
+    if (firebaseConfigured) {
+      const auth = getFirebaseAuth();
+      if (auth) {
+        try {
+          await firebaseSignOut(auth);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    setUser(null);
   }, [firebaseConfigured]);
 
   const updateAccount = useCallback(
@@ -920,6 +1270,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const signOutAsync = useCallback(async () => {
+    pendingGoogleDoctorUid = null;
     if (firebaseConfigured) {
       const auth = getFirebaseAuth();
       if (auth) {
@@ -1023,6 +1374,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         createAccount,
         signIn,
         signInWithGoogle,
+        completePendingGoogleDoctor,
+        cancelPendingGoogleDoctor,
         resendVerificationEmail,
         refreshEmailVerification,
         publishDoctorToDirectory,

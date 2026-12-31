@@ -5,16 +5,30 @@ import {
   useAuth,
   type AuthRole,
   type DoctorConsultMode,
+  type PendingDoctorGoogleProfile,
 } from "../lib/authStore";
 import { useWorkspace } from "../store/workspaceStore";
 import { US_EMERGENCY_AREAS } from "../types/mark2";
 
 export const AuthModal: React.FC = () => {
-  const { user, authModal, closeAuthModal, signIn, signInWithGoogle, createAccount, signOutAsync, firebaseConfigured } = useAuth();
+  const {
+    user,
+    authModal,
+    openAuthModal,
+    closeAuthModal,
+    signIn,
+    signInWithGoogle,
+    createAccount,
+    completePendingGoogleDoctor,
+    cancelPendingGoogleDoctor,
+    signOutAsync,
+    firebaseConfigured,
+  } = useAuth();
   const { state, updateProfile } = useWorkspace();
 
   const isDoctorLocked = Boolean(authModal.lockRole && authModal.defaultRole === "doctor");
   const isSwitchingFromPatient = user?.role === "patient" && isDoctorLocked;
+  const expectedRole: AuthRole = isDoctorLocked ? "doctor" : "patient";
 
   const [tab, setTab] = useState<"signin" | "signup">(authModal.tab);
   const [role, setRole] = useState<AuthRole>(authModal.defaultRole);
@@ -31,6 +45,8 @@ export const AuthModal: React.FC = () => {
   const [consultMode, setConsultMode] = useState<DoctorConsultMode>("Both");
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
+  const [conflictRole, setConflictRole] = useState<AuthRole | null>(null);
+  const [pendingGoogleDoc, setPendingGoogleDoc] = useState<PendingDoctorGoogleProfile | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -40,6 +56,8 @@ export const AuthModal: React.FC = () => {
       setFullName("");
       setEmail("");
       setError("");
+      setConflictRole(null);
+      setPendingGoogleDoc(null);
       setPassword("");
       setConfirmPassword("");
       setClinicName("");
@@ -50,14 +68,22 @@ export const AuthModal: React.FC = () => {
     }
   }, [authModal.open, authModal.tab, authModal.defaultRole, authModal.lockRole]);
 
+  const handleClose = () => {
+    if (pendingGoogleDoc) {
+      void cancelPendingGoogleDoctor();
+      setPendingGoogleDoc(null);
+    }
+    closeAuthModal();
+  };
+
   useEffect(() => {
     if (!authModal.open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeAuthModal();
+      if (e.key === "Escape") handleClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [authModal.open, closeAuthModal]);
+  }, [authModal.open, pendingGoogleDoc]);
 
   if (!authModal.open) return null;
 
@@ -71,15 +97,37 @@ export const AuthModal: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setConflictRole(null);
     setSubmitting(true);
     try {
+      if (pendingGoogleDoc) {
+        const res = await completePendingGoogleDoctor(pendingGoogleDoc, {
+          fullName,
+          specialty,
+          licenseNumber,
+          city: docCity,
+          state: docState,
+          zip: docZip,
+          clinicName,
+          consultationMode: consultMode,
+        });
+        if (!res.ok) {
+          setError(res.error || "Could not complete doctor registration.");
+          return;
+        }
+        setPendingGoogleDoc(null);
+        closeAuthModal();
+        return;
+      }
+
       if (isSwitchingFromPatient) {
         await signOutAsync();
       }
       if (tab === "signin") {
-        const res = await signIn(email, password);
+        const res = await signIn(email, password, expectedRole);
         if (!res.ok) {
           setError(res.error || "Could not sign in.");
+          setConflictRole(res.conflictRole ?? null);
           return;
         }
         if (res.user?.role === "patient") {
@@ -135,7 +183,7 @@ export const AuthModal: React.FC = () => {
       aria-modal="true"
       aria-labelledby="auth-modal-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget) closeAuthModal();
+        if (e.target === e.currentTarget) handleClose();
       }}
     >
       <div className="modal-card auth-modal-card">
@@ -163,12 +211,112 @@ export const AuthModal: React.FC = () => {
             type="button"
             className="auth-close-btn"
             aria-label="Close sign in dialog"
-            onClick={closeAuthModal}
+            onClick={handleClose}
           >
             ✕
           </button>
         </div>
 
+        {pendingGoogleDoc ? (
+          <form onSubmit={handleSubmit} className="auth-form">
+            <div className="callout callout-info small" style={{ margin: 0 }}>
+              <strong>Complete Doctor Registration</strong> for <strong>{pendingGoogleDoc.email}</strong>. Add your practice details so patients can find you in <strong>Find a doctor</strong>.
+            </div>
+            <label className="field">
+              Full name
+              <input
+                type="text"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Dr. Jordan Ellis"
+              />
+            </label>
+            <div className="field-grid">
+              <label className="field">
+                Specialty *
+                <select value={specialty} onChange={(e) => setSpecialty(e.target.value)}>
+                  {MARK2_AUTH_SPECIALTIES.map((sp) => (
+                    <option key={sp} value={sp}>
+                      {sp}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                Medical License / NPI *
+                <input
+                  type="text"
+                  required
+                  value={licenseNumber}
+                  onChange={(e) => setLicenseNumber(e.target.value)}
+                  placeholder="e.g., 1234567890"
+                />
+              </label>
+            </div>
+            <div className="field-grid">
+              <label className="field">
+                Practice City *
+                <input
+                  type="text"
+                  required
+                  value={docCity}
+                  onChange={(e) => setDocCity(e.target.value)}
+                  placeholder="e.g., Austin"
+                />
+              </label>
+              <label className="field">
+                State / Territory *
+                <select value={docState} onChange={(e) => setDocState(e.target.value)}>
+                  {US_EMERGENCY_AREAS.filter((a) => a.kind !== "nationwide").map((a) => (
+                    <option key={a.code} value={a.code}>
+                      {a.code} — {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="field-grid">
+              <label className="field">
+                ZIP Code (optional)
+                <input
+                  type="text"
+                  maxLength={10}
+                  value={docZip}
+                  onChange={(e) => setDocZip(e.target.value)}
+                  placeholder="e.g., 78701"
+                />
+              </label>
+              <label className="field">
+                Clinic name (optional)
+                <input
+                  type="text"
+                  value={clinicName}
+                  onChange={(e) => setClinicName(e.target.value)}
+                  placeholder="Riverview Metabolic Care"
+                />
+              </label>
+            </div>
+            {error && (
+              <div className="callout callout-danger small" role="alert" style={{ margin: 0 }}>
+                {error}
+              </div>
+            )}
+            <button type="submit" className="btn btn-primary" disabled={submitting} style={{ width: "100%" }}>
+              {submitting ? "Publishing…" : "Complete Doctor Registration"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={submitting}
+              style={{ width: "100%" }}
+              onClick={handleClose}
+            >
+              Cancel
+            </button>
+          </form>
+        ) : (
+        <>
         <div className="auth-tabs" role="tablist" aria-label="Account mode">
           <button
             type="button"
@@ -377,7 +525,25 @@ export const AuthModal: React.FC = () => {
 
           {error && (
             <div className="callout callout-danger small" role="alert" style={{ margin: 0 }}>
-              {error}
+              <div>{error}</div>
+              {conflictRole === "doctor" && !isDoctorLocked && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm mt-1"
+                  onClick={() => openAuthModal("signin", "doctor", true)}
+                >
+                  Go to Doctor Login →
+                </button>
+              )}
+              {conflictRole === "patient" && isDoctorLocked && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm mt-1"
+                  onClick={() => openAuthModal("signin", "patient", false)}
+                >
+                  Go to Patient Sign In →
+                </button>
+              )}
             </div>
           )}
 
@@ -385,7 +551,9 @@ export const AuthModal: React.FC = () => {
             {submitting
               ? "Please wait…"
               : tab === "signin"
-              ? "Sign in"
+              ? isDoctorLocked
+                ? "Sign in as Doctor"
+                : "Sign in"
               : role === "doctor"
               ? "Create Doctor Account"
               : "Create Patient Account"}
@@ -399,6 +567,7 @@ export const AuthModal: React.FC = () => {
               style={{ width: "100%" }}
               onClick={async () => {
                 setError("");
+                setConflictRole(null);
                 setSubmitting(true);
                 try {
                   if (isSwitchingFromPatient) {
@@ -407,6 +576,12 @@ export const AuthModal: React.FC = () => {
                   const res = await signInWithGoogle(isDoctorLocked ? "doctor" : role);
                   if (!res.ok) {
                     setError(res.error || "Google sign-in failed.");
+                    setConflictRole(res.conflictRole ?? null);
+                    return;
+                  }
+                  if (res.needsDoctorRegistration && res.pendingDoctorGoogle) {
+                    setFullName(res.pendingDoctorGoogle.fullName);
+                    setPendingGoogleDoc(res.pendingDoctorGoogle);
                     return;
                   }
                   if (res.user?.role === "patient") {
@@ -454,6 +629,8 @@ export const AuthModal: React.FC = () => {
             )}
           </p>
         </form>
+        </>
+        )}
 
         <div style={{ display: "flex", justifyContent: "center", marginTop: 12 }}>
           <span className={`badge ${firebaseConfigured ? "badge-emerald" : "badge-neutral"}`}>

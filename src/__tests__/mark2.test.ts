@@ -73,8 +73,14 @@ import {
   AUTH_ACCOUNTS_KEY,
   canAccessClinicianPortal,
   createLocalAccount,
+  evaluatePortalRoleGate,
+  getLastKnownRole,
   getRegisteredDoctorListings,
+  isAuthTransactionLocked,
   loadSessionUser,
+  rememberUserRole,
+  resolveHydratedRole,
+  setAuthTransactionLockForTest,
   signInLocalAccount,
   signOutLocalSession,
   updateLocalAccount,
@@ -2012,5 +2018,117 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
     expect(hiddenCheck.matches).toHaveLength(0);
     expect(hiddenCheck.hiddenRegisteredMatches).toHaveLength(1);
     expect(hiddenCheck.hiddenRegisteredMatches[0].doctorUid).toBe("doc-uid-777");
+  });
+
+  it("prevents onAuthStateChanged race downgrades and enforces strict expectedRole across Doctor & Patient logins", async () => {
+    const store = new Map<string, string>();
+    const memStorage: StorageLike = {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => {
+        store.set(k, v);
+      },
+      removeItem: (k) => {
+        store.delete(k);
+      },
+    };
+
+    // 1. In-flight auth transaction lock prevents premature hydration during doctor signup
+    expect(isAuthTransactionLocked()).toBe(false);
+    setAuthTransactionLockForTest(true);
+    expect(isAuthTransactionLocked()).toBe(true);
+    setAuthTransactionLockForTest(false);
+    expect(isAuthTransactionLocked()).toBe(false);
+
+    // 2. Hydration role resolver NEVER silently downgrades a Doctor when users/{uid} read fails/missing
+    expect(
+      resolveHydratedRole({ remoteRole: null, doctorDocExists: true, cachedRole: null })
+    ).toBe("doctor");
+    expect(
+      resolveHydratedRole({ remoteRole: null, doctorDocExists: false, cachedRole: "doctor" })
+    ).toBe("doctor");
+    expect(
+      resolveHydratedRole({ remoteRole: "doctor", doctorDocExists: false, cachedRole: "patient" })
+    ).toBe("doctor");
+    expect(
+      resolveHydratedRole({ remoteRole: null, doctorDocExists: false, cachedRole: null })
+    ).toBe("patient");
+
+    // Remembered last-known role persists per UID
+    rememberUserRole("doc-uid-55", "doctor", memStorage);
+    expect(getLastKnownRole("doc-uid-55", memStorage)).toBe("doctor");
+    expect(getLastKnownRole("unknown-uid", memStorage)).toBeNull();
+
+    // 3. Strict expectedRole gate rejects Patient on Doctor Login & Doctor on Patient Login
+    const patOnDoc = evaluatePortalRoleGate("doctor", "patient", false, false);
+    expect(patOnDoc.allow).toBe(false);
+    if (!patOnDoc.allow) {
+      expect(patOnDoc.conflictRole).toBe("patient");
+      expect(patOnDoc.error).toMatch(/already registered as a Patient account/i);
+    }
+
+    const docOnPat = evaluatePortalRoleGate("patient", "doctor", true, false);
+    expect(docOnPat.allow).toBe(false);
+    if (!docOnPat.allow) {
+      expect(docOnPat.conflictRole).toBe("doctor");
+      expect(docOnPat.error).toMatch(/registered as a Doctor account/i);
+    }
+
+    // 4. Brand-new Google user on Doctor Login MUST complete registration (NEVER auto-created as patient)
+    const newGoogleDoc = evaluatePortalRoleGate("doctor", null, false, true);
+    expect(newGoogleDoc.allow).toBe(true);
+    if (newGoogleDoc.allow) {
+      expect(newGoogleDoc.role).toBe("doctor");
+      expect(newGoogleDoc.needsDoctorRegistration).toBe(true);
+    }
+
+    // 5. End-to-end local account sign-in enforces expectedRole identically
+    await createLocalAccount(
+      { fullName: "Pat User", email: "pat.strict@example.com", password: "password123", role: "patient" },
+      memStorage
+    );
+    await createLocalAccount(
+      {
+        fullName: "Dr. Strict",
+        email: "doc.strict@example.com",
+        password: "password123",
+        role: "doctor",
+        specialty: "Endocrinology",
+        licenseNumber: "NPI-55555",
+        city: "Austin",
+        state: "TX",
+      },
+      memStorage
+    );
+    signOutLocalSession(memStorage);
+
+    const patTriedDocLogin = await signInLocalAccount(
+      "pat.strict@example.com",
+      "password123",
+      memStorage,
+      "doctor"
+    );
+    expect(patTriedDocLogin.ok).toBe(false);
+    expect(patTriedDocLogin.conflictRole).toBe("patient");
+    expect(loadSessionUser(memStorage)).toBeNull();
+
+    const docTriedPatLogin = await signInLocalAccount(
+      "doc.strict@example.com",
+      "password123",
+      memStorage,
+      "patient"
+    );
+    expect(docTriedPatLogin.ok).toBe(false);
+    expect(docTriedPatLogin.conflictRole).toBe("doctor");
+    expect(loadSessionUser(memStorage)).toBeNull();
+
+    const docProperLogin = await signInLocalAccount(
+      "doc.strict@example.com",
+      "password123",
+      memStorage,
+      "doctor"
+    );
+    expect(docProperLogin.ok).toBe(true);
+    expect(docProperLogin.user?.role).toBe("doctor");
+    expect(loadSessionUser(memStorage)?.role).toBe("doctor");
   });
 });

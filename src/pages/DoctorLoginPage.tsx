@@ -4,14 +4,23 @@ import {
   getFirebaseConfig,
   useAuth,
   type DoctorConsultMode,
+  type PendingDoctorGoogleProfile,
 } from "../lib/authStore";
 import { US_EMERGENCY_AREAS, type WorkspaceRoute } from "../types/mark2";
 
 export const DoctorLoginPage: React.FC<{ navigate: (route: WorkspaceRoute) => void }> = ({
   navigate,
 }) => {
-  const { user, firebaseConfigured, signIn, signInWithGoogle, createAccount, signOutAsync } =
-    useAuth();
+  const {
+    user,
+    firebaseConfigured,
+    signIn,
+    signInWithGoogle,
+    createAccount,
+    completePendingGoogleDoctor,
+    cancelPendingGoogleDoctor,
+    signOutAsync,
+  } = useAuth();
 
   const [tab, setTab] = useState<"signin" | "signup">("signin");
   const [fullName, setFullName] = useState("");
@@ -27,6 +36,7 @@ export const DoctorLoginPage: React.FC<{ navigate: (route: WorkspaceRoute) => vo
   const [consultMode, setConsultMode] = useState<DoctorConsultMode>("Both");
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
+  const [pendingGoogleDoc, setPendingGoogleDoc] = useState<PendingDoctorGoogleProfile | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Redirect cleanly to Clinician Portal once signed in as a Doctor
@@ -43,11 +53,31 @@ export const DoctorLoginPage: React.FC<{ navigate: (route: WorkspaceRoute) => vo
     setError("");
     setSubmitting(true);
     try {
+      if (pendingGoogleDoc) {
+        const res = await completePendingGoogleDoctor(pendingGoogleDoc, {
+          fullName,
+          specialty,
+          licenseNumber,
+          city,
+          state: docState,
+          zip,
+          clinicName,
+          consultationMode: consultMode,
+        });
+        if (!res.ok) {
+          setError(res.error || "Could not complete doctor registration.");
+          return;
+        }
+        setPendingGoogleDoc(null);
+        navigate("clinician");
+        return;
+      }
+
       if (isSwitchingFromPatient) {
         await signOutAsync();
       }
       if (tab === "signin") {
-        const res = await signIn(email, password);
+        const res = await signIn(email, password, "doctor");
         if (!res.ok) {
           setError(res.error || "Could not sign in.");
           return;
@@ -115,6 +145,109 @@ export const DoctorLoginPage: React.FC<{ navigate: (route: WorkspaceRoute) => vo
         </div>
       )}
 
+      {pendingGoogleDoc ? (
+        <form onSubmit={(e) => void handleSubmit(e)} className="auth-form">
+          <div className="callout callout-info small" style={{ margin: 0 }}>
+            <strong>Complete Doctor Registration</strong> for <strong>{pendingGoogleDoc.email}</strong>. Add your practice details so patients can find you in <strong>Find a doctor</strong>.
+          </div>
+          <label className="field">
+            Full name
+            <input
+              type="text"
+              required
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="Dr. Jordan Ellis"
+            />
+          </label>
+          <div className="field-grid">
+            <label className="field">
+              Specialty *
+              <select value={specialty} onChange={(e) => setSpecialty(e.target.value)}>
+                {MARK2_AUTH_SPECIALTIES.map((sp) => (
+                  <option key={sp} value={sp}>
+                    {sp}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              Medical License / NPI *
+              <input
+                type="text"
+                required
+                value={licenseNumber}
+                onChange={(e) => setLicenseNumber(e.target.value)}
+                placeholder="e.g., 1234567890"
+              />
+            </label>
+          </div>
+          <div className="field-grid">
+            <label className="field">
+              Practice City *
+              <input
+                type="text"
+                required
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="e.g., Austin"
+              />
+            </label>
+            <label className="field">
+              State / Territory *
+              <select value={docState} onChange={(e) => setDocState(e.target.value)}>
+                {US_EMERGENCY_AREAS.filter((a) => a.kind !== "nationwide").map((a) => (
+                  <option key={a.code} value={a.code}>
+                    {a.code} — {a.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="field-grid">
+            <label className="field">
+              ZIP Code (optional)
+              <input
+                type="text"
+                maxLength={10}
+                value={zip}
+                onChange={(e) => setZip(e.target.value)}
+                placeholder="e.g., 78701"
+              />
+            </label>
+            <label className="field">
+              Clinic name (optional)
+              <input
+                type="text"
+                value={clinicName}
+                onChange={(e) => setClinicName(e.target.value)}
+                placeholder="Riverview Metabolic Care"
+              />
+            </label>
+          </div>
+          {error && (
+            <div className="callout callout-danger small" role="alert" style={{ margin: 0 }}>
+              {error}
+            </div>
+          )}
+          <button type="submit" className="btn btn-primary" disabled={submitting} style={{ width: "100%" }}>
+            {submitting ? "Publishing…" : "Complete Doctor Registration"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={submitting}
+            style={{ width: "100%" }}
+            onClick={() => {
+              setPendingGoogleDoc(null);
+              void cancelPendingGoogleDoctor();
+            }}
+          >
+            Cancel
+          </button>
+        </form>
+      ) : (
+      <>
       <div className="auth-tabs" role="tablist" aria-label="Doctor account mode">
         <button
           type="button"
@@ -321,6 +454,11 @@ export const DoctorLoginPage: React.FC<{ navigate: (route: WorkspaceRoute) => vo
                   setError(res.error || "Google sign-in failed.");
                   return;
                 }
+                if (res.needsDoctorRegistration && res.pendingDoctorGoogle) {
+                  setFullName(res.pendingDoctorGoogle.fullName);
+                  setPendingGoogleDoc(res.pendingDoctorGoogle);
+                  return;
+                }
                 if (res.user?.role === "doctor") {
                   navigate("clinician");
                 }
@@ -333,6 +471,8 @@ export const DoctorLoginPage: React.FC<{ navigate: (route: WorkspaceRoute) => vo
           </button>
         )}
       </form>
+      </>
+      )}
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate("overview")}>
