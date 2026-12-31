@@ -31,28 +31,26 @@ const ROUTE_TITLES: Record<WorkspaceRoute, string> = {
 };
 
 const DOCTOR_NAV_ITEMS: Array<{ route: WorkspaceRoute; label: string; icon: string }> = [
-  { route: "clinician", label: "Shared Patients & Chats", icon: "/assets/nav-messages.svg" },
-  { route: "profile", label: "Doctor Profile", icon: "/assets/nav-profile.svg" },
+  { route: "clinician", label: "Clinician portal", icon: "/assets/nav-messages.svg" },
+  { route: "profile", label: "Doctor profile", icon: "/assets/nav-profile.svg" },
+  { route: "doctors", label: "Find a doctor", icon: "/assets/nav-doctors.svg" },
+  { route: "assistant", label: "MarkCare assistant", icon: "/assets/nav-assistant.svg" },
 ];
 
 interface Props {
   route: WorkspaceRoute;
   navigate: (route: WorkspaceRoute) => void;
-  doctorPatientPreview?: boolean;
-  onToggleDoctorPatientPreview?: (preview: boolean) => void;
   children: React.ReactNode;
 }
 
 export const Shell: React.FC<Props> = ({
   route,
   navigate,
-  doctorPatientPreview = false,
-  onToggleDoctorPatientPreview,
   children,
 }) => {
   const { state, updateProfile } = useWorkspace();
   const { user, openAuthModal, signOut, authToast, clearAuthToast } = useAuth();
-  const isDoctorPortal = user?.role === "doctor" && !doctorPatientPreview;
+  const isDoctorPortal = user?.role === "doctor";
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
@@ -178,48 +176,29 @@ export const Shell: React.FC<Props> = ({
             aria-label="Inspect local browser privacy boundary"
           >
             <span className="status-dot" aria-hidden="true" />
-            <span>{isDoctorPortal ? "Private · Clinical Review" : "Private · Local Browser"}</span>
+            <span>
+              {user?.authProvider === "firebase"
+                ? "Cloud Sync · Firebase"
+                : !user
+                ? "Guest · Local Browser"
+                : "Private · Local Browser"}
+            </span>
           </button>
 
-          {isDoctorPortal ? (
-            <>
-              <button
-                type="button"
-                className="clinician-portal-btn"
-                onClick={() => {
-                  onToggleDoctorPatientPreview?.(true);
-                  handleNav("overview");
-                }}
-              >
-                <span>Switch to Patient View</span>
-                <span aria-hidden="true">→</span>
-              </button>
-              <button
-                type="button"
-                className="clinician-portal-btn"
-                style={{ color: "var(--danger)" }}
-                onClick={() => {
-                  onToggleDoctorPatientPreview?.(false);
-                  signOut();
-                  handleNav("overview");
-                }}
-              >
-                <span>Sign out</span>
-                <span aria-hidden="true">↗</span>
-              </button>
-            </>
-          ) : user?.role === "doctor" && doctorPatientPreview ? (
+          {isDoctorPortal && (
             <button
               type="button"
               className="clinician-portal-btn"
+              style={{ color: "var(--danger)" }}
               onClick={() => {
-                onToggleDoctorPatientPreview?.(false);
-                handleNav("clinician");
+                signOut();
+                handleNav("overview");
               }}
             >
-              <span>← Back to Doctor Portal</span>
+              <span>Sign out</span>
+              <span aria-hidden="true">↗</span>
             </button>
-          ) : null}
+          )}
         </div>
       </aside>
 
@@ -287,7 +266,7 @@ export const Shell: React.FC<Props> = ({
                     >
                       My profile
                     </button>
-                    {user.role === "doctor" && user.emailVerified !== false && (
+                    {user.role === "doctor" && (
                       <button
                         type="button"
                         role="menuitem"
@@ -312,13 +291,22 @@ export const Shell: React.FC<Props> = ({
                 )}
               </div>
             ) : (
-              <button
-                type="button"
-                className="header-signin-btn"
-                onClick={() => openAuthModal("signin", route === "clinician" ? "doctor" : "patient")}
-              >
-                Sign in
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="header-doctors-btn"
+                  onClick={() => openAuthModal("signin", "doctor")}
+                >
+                  For Doctors
+                </button>
+                <button
+                  type="button"
+                  className="header-signin-btn"
+                  onClick={() => openAuthModal("signin", "patient")}
+                >
+                  Sign in
+                </button>
+              </>
             )}
 
             <button

@@ -50,10 +50,6 @@ export const DoctorProfileView: React.FC = () => {
       setDirectoryPublished(true);
       return;
     }
-    if (user.emailVerified === false) {
-      setDirectoryPublished(false);
-      return;
-    }
     void fetchRegisteredDoctorsCloud().then((res) => {
       if (res.error) {
         setPublishError(res.error);
@@ -62,7 +58,7 @@ export const DoctorProfileView: React.FC = () => {
       }
       setDirectoryPublished(res.doctors.some((d) => d.doctorUid === user.id || d.id === user.id));
     });
-  }, [user?.id, user?.authProvider, user?.emailVerified]);
+  }, [user?.id, user?.authProvider]);
 
   const handlePublishRetry = async () => {
     setPublishBusy(true);
@@ -98,8 +94,6 @@ export const DoctorProfileView: React.FC = () => {
   const localActiveGrants = selectActivePermissions(state).length;
   const activeGrantCount = Math.max(localActiveGrants, cloudGrants.length);
   const careMsgCount = (state.careMessages ?? []).length;
-  const isVerifiedListing =
-    user.authProvider === "local" || user.emailVerified !== false;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,16 +181,14 @@ export const DoctorProfileView: React.FC = () => {
                 {user.licenseNumber && (
                   <span className="badge badge-neutral">Lic/NPI: {user.licenseNumber}</span>
                 )}
-                <span className={`badge ${isVerifiedListing ? "badge-emerald" : "badge-amber"}`}>
-                  {user.authProvider === "firebase" && user.emailVerified
-                    ? "Email Verified · Self-Attested License"
-                    : user.authProvider === "local"
-                    ? "Local Clinician · Self-Attested License"
-                    : "Pending Verification"}
+                <span className="badge badge-emerald">
+                  {user.authProvider === "firebase"
+                    ? "Cloud Account · Self-Attested License"
+                    : "Local Clinician · Self-Attested License"}
                 </span>
               </div>
               <p className="small muted" style={{ margin: "4px 0 10px" }}>
-                {user.email}
+                {user.email} (private — never shown to patients)
                 {user.city || user.state
                   ? ` · ${[user.city, user.state, user.zip].filter(Boolean).join(", ")}`
                   : ""}
@@ -210,19 +202,9 @@ export const DoctorProfileView: React.FC = () => {
                   {careMsgCount} Care {careMsgCount === 1 ? "Message" : "Messages"}
                 </span>
                 <span
-                  className={`badge ${
-                    directoryPublished
-                      ? "badge-emerald"
-                      : isVerifiedListing
-                      ? "badge-amber"
-                      : "badge-amber"
-                  }`}
+                  className={`badge ${directoryPublished ? "badge-emerald" : "badge-amber"}`}
                 >
-                  {directoryPublished
-                    ? "Live in Find a Doctor ✓"
-                    : !isVerifiedListing
-                    ? "Pending Verification"
-                    : "Sync Needed"}
+                  {directoryPublished ? "Live in Find a Doctor ✓" : "Sync Needed"}
                 </span>
               </div>
             </div>
@@ -244,11 +226,6 @@ export const DoctorProfileView: React.FC = () => {
             </button>
           </div>
         </div>
-        {!isVerifiedListing && (
-          <div className="callout callout-amber small mt-2" style={{ marginBottom: 0 }}>
-            Verify your email &amp; click <strong>Refresh Status</strong> so patients can find you in <strong>Find a Doctor</strong>.
-          </div>
-        )}
         {publishError && (
           <div className="callout callout-danger small mt-2" role="alert" style={{ marginBottom: 0 }}>
             <strong>Directory Publish Error:</strong> {publishError}

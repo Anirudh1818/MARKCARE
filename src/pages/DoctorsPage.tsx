@@ -290,14 +290,31 @@ export const DoctorsPage: React.FC<Props> = ({
           </label>
         </div>
 
-        <label className="check-row mt-2">
-          <input
-            type="checkbox"
-            checked={includeSnapshot}
-            onChange={(e) => setIncludeSnapshot(e.target.checked)}
-          />
-          <span>Include public CMS NPPES registry snapshot ({snapshotListings.length} loaded listings)</span>
-        </label>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+          <label className="check-row" style={{ margin: 0 }}>
+            <input
+              type="checkbox"
+              checked={includeSnapshot}
+              onChange={(e) => setIncludeSnapshot(e.target.checked)}
+            />
+            <span>Include public CMS NPPES registry snapshot ({snapshotListings.length} loaded listings)</span>
+          </label>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              setSearch("");
+              setLocationQuery("");
+              setStateCode("ALL");
+              setSpecialty("All specialties");
+              setFocus("All");
+              setMode("All");
+              onClearPreset?.();
+            }}
+          >
+            Reset filters
+          </button>
+        </div>
       </section>
 
       <section className="card">
@@ -306,8 +323,9 @@ export const DoctorsPage: React.FC<Props> = ({
             <h2 style={{ margin: 0 }}>
               {searchResult.usedFallback ? `Nearby & Telehealth Options (${filtered.length})` : `Matching Listings (${filtered.length})`}
             </h2>
-            <span className="badge badge-emerald">
+            <span className={`badge ${cloudError ? "badge-danger" : "badge-emerald"}`}>
               {registeredDoctors.length} Registered MarkCare {registeredDoctors.length === 1 ? "Doctor" : "Doctors"} synced
+              {cloudError ? " · Sync Error" : ""}
             </span>
           </div>
           <span className="small muted">Confirm credentials, insurance &amp; availability directly with the clinic</span>
@@ -422,7 +440,7 @@ export const DoctorsPage: React.FC<Props> = ({
                           navigate("messages");
                         }}
                       >
-                        Grant Report Access →
+                        {c.isRegisteredDoctor ? "Message & Grant Access" : "Grant Report Access →"}
                       </button>
                     ) : c.sourceUrl ? (
                       <a

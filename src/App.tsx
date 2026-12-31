@@ -66,7 +66,6 @@ export const App: React.FC = () => {
   const [route, setRoute] = useState<WorkspaceRoute>(readRouteFromHash);
   const [selectedClinician, setSelectedClinician] = useState<ClinicianListing | null>(null);
   const [doctorPreset, setDoctorPreset] = useState<SpecialistRecommendation | null>(null);
-  const [doctorPatientPreview, setDoctorPatientPreview] = useState(false);
   const hydratedCloudUidRef = useRef<string | null>(null);
   const prevAuthKeyRef = useRef<string>("");
 
@@ -82,12 +81,8 @@ export const App: React.FC = () => {
     if (nextKey !== prevAuthKeyRef.current) {
       prevAuthKeyRef.current = nextKey;
       if (user?.role === "doctor") {
-        setDoctorPatientPreview(false);
         navigate("clinician");
-      } else if (!user) {
-        setDoctorPatientPreview(false);
-      } else if (user.role === "patient" && route === "clinician") {
-        setDoctorPatientPreview(false);
+      } else if (user?.role === "patient" && route === "clinician") {
         navigate("overview");
       }
     }
@@ -136,8 +131,6 @@ export const App: React.FC = () => {
       <Shell
         route={route}
         navigate={navigate}
-        doctorPatientPreview={doctorPatientPreview}
-        onToggleDoctorPatientPreview={setDoctorPatientPreview}
       >
         {route === "overview" && <OverviewPage navigate={navigate} />}
         {route === "profile" && <ProfilePage />}

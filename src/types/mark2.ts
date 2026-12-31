@@ -335,7 +335,6 @@ export interface ClinicianListing {
   isRegistrySnapshot?: boolean;
   isRegisteredDoctor?: boolean;
   doctorUid?: string;
-  doctorEmail?: string;
   sourceUrl?: string;
 }
 

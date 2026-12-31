@@ -75,7 +75,7 @@ export interface CloudAccessGrant {
   patientName: string;
   patientEmail?: string;
   doctorUid: string;
-  doctorEmail: string;
+  doctorEmail?: string;
   clinicianId: string;
   clinicianName: string;
   clinicianSpecialty: string;
@@ -204,9 +204,7 @@ function stripUndefined<T>(obj: T): T {
 export function buildCloudAccessGrantPayload(params: {
   patientUid: string;
   patientName: string;
-  patientEmail?: string;
   doctorUid: string;
-  doctorEmail?: string;
   permission: AccessPermission;
   reports: ReviewedReport[];
   activeChart: NutritionChart | null;
@@ -230,9 +228,7 @@ export function buildCloudAccessGrantPayload(params: {
     grantId,
     patientUid: params.patientUid,
     patientName: params.patientName || "Patient",
-    ...(params.patientEmail ? { patientEmail: params.patientEmail.trim().toLowerCase() } : {}),
     doctorUid: params.doctorUid,
-    doctorEmail: (params.doctorEmail || "").trim().toLowerCase(),
     clinicianId: params.permission.clinicianId,
     clinicianName: params.permission.clinicianName,
     clinicianSpecialty: params.permission.specialty,
@@ -281,9 +277,7 @@ export async function fetchWorkspaceFromCloud(uid: string): Promise<CloudWorkspa
 export async function upsertAccessGrantCloud(params: {
   patientUid: string;
   patientName: string;
-  patientEmail?: string;
   doctorUid: string;
-  doctorEmail?: string;
   permission: AccessPermission;
   reports: ReviewedReport[];
   activeChart: NutritionChart | null;
@@ -526,23 +520,21 @@ export interface PublicDoctorDirectoryEntry {
   city?: string;
   state?: string;
   zip?: string;
-  email?: string;
-  doctorEmail?: string;
   consultationMode: "Telehealth" | "In-person" | "Both";
-  emailVerified?: boolean;
-  createdAt: string;
+  createdAt?: string;
   updatedAt?: string;
 }
 
 /**
- * Builds the canonical Firestore `doctors/{uid}` document payload matching every rule condition.
+ * Builds the canonical PUBLIC Firestore `doctors/{uid}` document payload.
+ * Strictly excludes `email`, `doctorEmail`, `password`, and `passwordHash` so
+ * doctor login credentials are NEVER exposed to patients or the public directory.
  */
 export function buildDoctorDirectoryPayload(
   entry: PublicDoctorDirectoryEntry
 ): Record<string, unknown> {
   const uid = (entry.doctorUid || entry.uid || entry.id).trim();
   const cleanName = (entry.fullName || entry.name || "").trim().slice(0, 120);
-  const cleanEmail = (entry.doctorEmail || entry.email || "").trim().toLowerCase().slice(0, 254);
   const now = new Date().toISOString();
   return stripUndefined({
     id: uid,
@@ -556,10 +548,7 @@ export function buildDoctorDirectoryPayload(
     state: (entry.state || "").trim().slice(0, 40),
     zip: (entry.zip || "").trim().slice(0, 12),
     clinicName: (entry.clinicName || "").trim().slice(0, 160),
-    ...(cleanEmail ? { email: cleanEmail, doctorEmail: cleanEmail } : {}),
     consultationMode: entry.consultationMode || "Both",
-    emailVerified: entry.emailVerified !== false,
-    createdAt: entry.createdAt || now,
     updatedAt: entry.updatedAt || now,
   });
 }
@@ -577,7 +566,8 @@ export async function upsertDoctorDirectoryCloud(
   if (!uid) return { ok: false, error: "Missing doctor UID." };
   try {
     const payload = buildDoctorDirectoryPayload(entry);
-    await setDoc(doc(db, "doctors", uid), payload, { merge: true });
+    // Full overwrite (no merge) so any legacy email/doctorEmail field is scrubbed cleanly
+    await setDoc(doc(db, "doctors", uid), payload);
     return { ok: true };
   } catch (err) {
     return { ok: false, error: readableError(err, "Could not publish doctor listing.") };
@@ -588,7 +578,6 @@ export function publicDoctorToListing(entry: PublicDoctorDirectoryEntry): Clinic
   const license = entry.licenseNumber?.trim();
   const realUid = (entry.doctorUid || entry.uid || entry.id).trim();
   const displayName = (entry.fullName || entry.name || "Clinician").trim();
-  const email = (entry.doctorEmail || entry.email || "").trim().toLowerCase() || undefined;
   const bioParts = [
     entry.clinicName?.trim()
       ? `Registered MarkCare clinician at ${entry.clinicName.trim()}.`
@@ -618,7 +607,6 @@ export function publicDoctorToListing(entry: PublicDoctorDirectoryEntry): Clinic
     bio: bioParts.join(" "),
     isPrototypeListing: false,
     isRegisteredDoctor: true,
-    doctorEmail: email,
   };
 }
 
@@ -677,7 +665,7 @@ export function mergeRegisteredDoctors(
   const seen = new Set<string>();
   const out: ClinicianListing[] = [];
   for (const docItem of [...cloudDoctors, ...localDoctors]) {
-    const key = (docItem.doctorEmail || docItem.doctorUid || docItem.id).trim().toLowerCase();
+    const key = (docItem.doctorUid || docItem.id).trim().toLowerCase();
     if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push(docItem);
@@ -737,7 +725,6 @@ export function searchCliniciansWithRegisteredPriority(
         c.zip || "",
         c.npi || "",
         c.address || "",
-        c.doctorEmail || "",
         c.bio || "",
       ].join(" ")
     );

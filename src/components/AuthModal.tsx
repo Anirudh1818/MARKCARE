@@ -130,13 +130,21 @@ export const AuthModal: React.FC = () => {
         <div className="auth-modal-head">
           <div>
             <p className="eyebrow" style={{ marginBottom: 2 }}>
-              MARKCARE ACCOUNT
+              {role === "doctor" ? "MARKCARE · FOR DOCTORS & CLINICIANS" : "MARKCARE ACCOUNT"}
             </p>
             <h2 id="auth-modal-title" style={{ margin: 0 }}>
-              {tab === "signin" ? "Sign in to MarkCare" : "Create your MarkCare account"}
+              {tab === "signin"
+                ? role === "doctor"
+                  ? "Doctor Sign In"
+                  : "Sign in to MarkCare"
+                : role === "doctor"
+                ? "Create your Doctor account"
+                : "Create your MarkCare account"}
             </h2>
             <p className="small muted" style={{ margin: "3px 0 0" }}>
-              Metabolic Analysis, Reports &amp; Knowledge · Know your biomarkers. Own your care.
+              {role === "doctor"
+                ? "Publish your practice card to Find a Doctor & chat with patients in real time."
+                : "Metabolic Analysis, Reports & Knowledge · Know your biomarkers. Own your care."}
             </p>
           </div>
           <button

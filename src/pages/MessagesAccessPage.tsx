@@ -239,9 +239,7 @@ export const MessagesAccessPage: React.FC<Props> = ({ navigate, preselectedClini
       const res = await upsertAccessGrantCloud({
         patientUid: user.id,
         patientName: user.fullName || state.profile.displayName,
-        patientEmail: user.email,
         doctorUid: targetDoctorUid,
-        doctorEmail: clinician.doctorEmail,
         permission: nextPerm,
         reports: state.reports,
         activeChart: state.activeNutritionChart,

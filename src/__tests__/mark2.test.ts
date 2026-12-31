@@ -1787,13 +1787,16 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
     expect(localDoctors[0].name).toBe("Dr. Kabir Sharma");
     expect(localDoctors[0].specialty).toBe("Cardiology");
     expect(localDoctors[0].isRegisteredDoctor).toBe(true);
-    expect(localDoctors[0].doctorEmail).toBe("kabir@markcare.org");
     expect(localDoctors[0].npi).toBe("NPI-1234567890");
     expect(localDoctors[0].city).toBe("Austin");
     expect(localDoctors[0].state).toBe("TX");
     expect(localDoctors[0].zip).toBe("78701");
-    expect(JSON.stringify(localDoctors)).not.toContain("strongPassword123");
-    expect(JSON.stringify(localDoctors)).not.toContain("passwordHash");
+    // ZERO login credential or email leak inside public doctor directory listings
+    const serialized = JSON.stringify(localDoctors);
+    expect(serialized).not.toContain("kabir@markcare.org");
+    expect(serialized).not.toContain("doctorEmail");
+    expect(serialized).not.toContain("strongPassword123");
+    expect(serialized).not.toContain("passwordHash");
 
     // Verify patient Find a doctor search matches by name, city/state, AND ZIP
     expect(searchCliniciansWithFallback(localDoctors, { search: "Kabir" }).listings).toHaveLength(1);
@@ -1801,9 +1804,9 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
     expect(searchCliniciansWithFallback(localDoctors, { location: "78701" }).listings).toHaveLength(1);
     expect(searchCliniciansWithFallback(localDoctors, { search: "1234567890" }).listings).toHaveLength(1);
 
-    // Deduplicates local + cloud copies by email/id
+    // Deduplicates local + cloud copies strictly by doctorUid / id
     const merged = mergeRegisteredDoctors(localDoctors, [
-      { ...localDoctors[0], id: "cloud-uid-99" },
+      { ...localDoctors[0], id: localDoctors[0].id, doctorUid: localDoctors[0].doctorUid },
     ]);
     expect(merged).toHaveLength(1);
   });
@@ -1862,9 +1865,7 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
     const payload = buildCloudAccessGrantPayload({
       patientUid: "patient-uid-1",
       patientName: "Anirudh",
-      patientEmail: "anirudh@example.com",
       doctorUid: "doctor-uid-99",
-      doctorEmail: "dr.kabir@clinic.org",
       permission: {
         id: grantId,
         clinicianId: "doctor-uid-99",
@@ -1880,6 +1881,8 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
     });
     expect(payload.id).toBe(grantId);
     expect(payload.doctorUid).toBe("doctor-uid-99");
+    expect("doctorEmail" in payload).toBe(false);
+    expect("patientEmail" in payload).toBe(false);
     expect(payload.sharedReports).toHaveLength(1);
     expect(payload.sharedReports[0].panelLabel).toBe("CBC & Inflammation Panel");
 
@@ -1912,7 +1915,7 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
     expect(merged[0].senderRole).toBe("patient");
     expect(merged[1].senderRole).toBe("doctor");
 
-    // 3. Strict Clinician Portal access guard
+    // 3. Strict Clinician Portal access guard (blocks guests & patients; allows authenticated doctors)
     expect(canAccessClinicianPortal(null)).toBe(false);
     expect(
       canAccessClinicianPortal({
@@ -1928,14 +1931,14 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
     expect(
       canAccessClinicianPortal({
         id: "d1",
-        fullName: "Dr Unverified",
+        fullName: "Dr Authenticated",
         email: "doc@example.com",
         role: "doctor",
         createdAt: "2026-12-31T00:00:00.000Z",
         authProvider: "firebase",
         emailVerified: false,
       })
-    ).toBe(false);
+    ).toBe(true);
     expect(
       canAccessClinicianPortal({
         id: "d2",
@@ -1949,7 +1952,7 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
     ).toBe(true);
   });
 
-  it("builds canonical doctors/{uid} payload and performs forgiving search pinning Registered doctors first", () => {
+  it("builds public doctors/{uid} payload with ZERO email/password leak and performs forgiving search pinning Registered doctors first", () => {
     const docPayload = buildDoctorDirectoryPayload({
       id: "doc-uid-777",
       fullName: "Dr. Meera Nair",
@@ -1959,24 +1962,22 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
       state: "TX",
       zip: "78701",
       clinicName: "Sunrise Endocrine",
-      doctorEmail: "Meera@Clinic.ORG",
       consultationMode: "Both",
-      emailVerified: true,
-      createdAt: "2026-12-31T12:00:00.000Z",
     });
 
-    // Verify all required/expected Firestore rules fields match
+    // Verify all required/expected public Firestore rules fields match
     expect(docPayload.uid).toBe("doc-uid-777");
     expect(docPayload.doctorUid).toBe("doc-uid-777");
     expect(docPayload.name).toBe("Dr. Meera Nair");
     expect(docPayload.fullName).toBe("Dr. Meera Nair");
-    expect(docPayload.email).toBe("meera@clinic.org");
-    expect(docPayload.doctorEmail).toBe("meera@clinic.org");
+    expect("email" in docPayload).toBe(false);
+    expect("doctorEmail" in docPayload).toBe(false);
+    expect("password" in docPayload).toBe(false);
+    expect("passwordHash" in docPayload).toBe(false);
     expect(docPayload.licenseNumber).toBe("NPI-7788990011");
     expect(docPayload.city).toBe("Austin");
     expect(docPayload.state).toBe("TX");
     expect(docPayload.zip).toBe("78701");
-    expect(docPayload.emailVerified).toBe(true);
     expect(typeof docPayload.updatedAt).toBe("string");
 
     const regListing = publicDoctorToListing({
@@ -1988,9 +1989,7 @@ describe("Mark2 CARE — Universal multi-panel US lab reader & cross-panel intel
       state: "TX",
       zip: "78701",
       clinicName: "Sunrise Endocrine",
-      doctorEmail: "meera@clinic.org",
       consultationMode: "Both",
-      createdAt: "2026-12-31T12:00:00.000Z",
     });
 
     // Mix with prototype clinicians — Registered doctor MUST appear first

@@ -136,8 +136,8 @@ function friendlyFirebaseAuthError(err: unknown): string {
 async function upsertFirestoreUserProfile(
   user: AuthUser
 ): Promise<{ ok: boolean; publishedDoctor: boolean; error?: string }> {
-  // Always keep public cache updated when doctor is verified or local
-  if (user.role === "doctor" && user.emailVerified !== false) {
+  // Always keep public cache updated when user is a doctor (strictly WITHOUT email/credentials)
+  if (user.role === "doctor") {
     cacheRegisteredDoctorLocally(user);
   }
   const db = getFirebaseDb();
@@ -160,10 +160,10 @@ async function upsertFirestoreUserProfile(
         createdAt: user.createdAt,
       })
     ) as Record<string, unknown>;
-    // Sequential write: ALWAYS write users/{uid} FIRST before doctors/{uid} to eliminate race conditions
+    // Sequential write: ALWAYS write private users/{uid} FIRST, then public doctors/{uid} SECOND (ZERO email)
     await setDoc(doc(db, "users", user.id), clean, { merge: true });
 
-    if (user.role === "doctor" && user.emailVerified !== false) {
+    if (user.role === "doctor") {
       const pubRes = await upsertDoctorDirectoryCloud({
         id: user.id,
         uid: user.id,
@@ -176,11 +176,7 @@ async function upsertFirestoreUserProfile(
         city: user.city,
         state: user.state,
         zip: user.zip,
-        email: user.email,
-        doctorEmail: user.email,
         consultationMode: user.consultationMode || "Both",
-        emailVerified: true,
-        createdAt: user.createdAt,
         updatedAt: new Date().toISOString(),
       });
       if (!pubRes.ok) {
@@ -245,7 +241,30 @@ function readDoctorDirectoryCache(storage: StorageLike | null): PublicDoctorDire
       storage.getItem(LEGACY_DOCTORS_CACHE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as PublicDoctorDirectoryEntry[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    // Sanitize legacy cached entries so no login email or auth fields ever leak into memory/UI
+    return parsed.map((item) => {
+      const rec = item as Record<string, unknown>;
+      const uid = String(rec.doctorUid || rec.uid || rec.id || "").trim();
+      return {
+        id: uid,
+        uid,
+        doctorUid: uid,
+        name: typeof rec.name === "string" ? rec.name : undefined,
+        fullName: String(rec.fullName || rec.name || "").trim(),
+        specialty: String(rec.specialty || "Internal Medicine"),
+        clinicName: typeof rec.clinicName === "string" ? rec.clinicName : undefined,
+        licenseNumber: typeof rec.licenseNumber === "string" ? rec.licenseNumber : undefined,
+        city: typeof rec.city === "string" ? rec.city : undefined,
+        state: typeof rec.state === "string" ? rec.state : undefined,
+        zip: typeof rec.zip === "string" ? rec.zip : undefined,
+        consultationMode:
+          rec.consultationMode === "Telehealth" || rec.consultationMode === "In-person"
+            ? rec.consultationMode
+            : "Both",
+        updatedAt: typeof rec.updatedAt === "string" ? rec.updatedAt : undefined,
+      };
+    });
   } catch {
     return [];
   }
@@ -259,6 +278,9 @@ export function cacheRegisteredDoctorLocally(
   try {
     const entry: PublicDoctorDirectoryEntry = {
       id: user.id,
+      uid: user.id,
+      doctorUid: user.id,
+      name: user.fullName.trim(),
       fullName: user.fullName.trim(),
       specialty: user.specialty?.trim() || "Internal Medicine",
       clinicName: user.clinicName?.trim() || undefined,
@@ -266,14 +288,11 @@ export function cacheRegisteredDoctorLocally(
       city: user.city?.trim() || undefined,
       state: user.state?.trim().toUpperCase() || undefined,
       zip: user.zip?.trim() || undefined,
-      doctorEmail: user.email.trim().toLowerCase() || undefined,
       consultationMode: user.consultationMode || "Both",
-      createdAt: user.createdAt,
+      updatedAt: new Date().toISOString(),
     };
     const existing = readDoctorDirectoryCache(storage).filter(
-      (d) =>
-        d.id !== entry.id &&
-        !(entry.doctorEmail && d.doctorEmail?.toLowerCase() === entry.doctorEmail)
+      (d) => d.id !== entry.id && d.doctorUid !== entry.id
     );
     storage.setItem(REGISTERED_DOCTORS_CACHE_KEY, JSON.stringify([entry, ...existing]));
   } catch {
@@ -544,17 +563,16 @@ export function getUserInitials(name: string): string {
 
 /**
  * Strict access guard for the Clinician Portal.
- * Returns true ONLY for a verified doctor account (never guests, patients, or unverified Firebase doctors).
+ * Returns true ONLY for authenticated Doctor accounts (never guests or patients).
  */
 export function canAccessClinicianPortal(user: AuthUser | null): boolean {
   if (!user || user.role !== "doctor") return false;
-  if (user.authProvider === "firebase" && user.emailVerified === false) return false;
   return true;
 }
 
 /**
  * Converts all locally registered Doctor accounts into public ClinicianListing cards
- * (never exposes password hash or salt) so patients can immediately find newly created doctors.
+ * (STRICTLY never exposes email, password hash, or salt) so patients can immediately find newly created doctors.
  */
 export function getRegisteredDoctorListings(
   storage: StorageLike | null = getDefaultStorage()
@@ -564,6 +582,8 @@ export function getRegisteredDoctorListings(
     .map((docAcct) =>
       publicDoctorToListing({
         id: docAcct.id,
+        uid: docAcct.id,
+        doctorUid: docAcct.id,
         fullName: docAcct.fullName,
         specialty: docAcct.specialty || "Internal Medicine",
         clinicName: docAcct.clinicName,
@@ -571,16 +591,14 @@ export function getRegisteredDoctorListings(
         city: docAcct.city,
         state: docAcct.state,
         zip: docAcct.zip,
-        doctorEmail: docAcct.email,
         consultationMode: docAcct.consultationMode || "Both",
-        createdAt: docAcct.createdAt,
       })
     );
   const fromCache = readDoctorDirectoryCache(storage).map(publicDoctorToListing);
   const seen = new Set<string>();
   const out: ClinicianListing[] = [];
   for (const d of [...fromCache, ...fromAccounts]) {
-    const key = (d.doctorEmail || d.id).trim().toLowerCase();
+    const key = (d.doctorUid || d.id).trim().toLowerCase();
     if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push(d);
@@ -669,8 +687,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         createdAt: remote?.createdAt || fbUser.metadata.creationTime || new Date().toISOString(),
         authProvider: "firebase",
       };
-      if (mapped.role === "doctor" && mapped.emailVerified) {
-        cacheRegisteredDoctorLocally(mapped);
+      if (mapped.role === "doctor") {
+        // Auto-backfill public doctors/{uid} on login so previously registered doctors appear immediately
+        void upsertFirestoreUserProfile(mapped);
       }
       setUser(mapped);
     });
@@ -740,9 +759,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           );
         } else {
           setAuthToast(
-            newUser.role === "doctor" && !newUser.emailVerified
-              ? `Account created! Please check ${email} to verify your doctor account.`
-              : `Welcome, ${newUser.fullName.split(" ")[0]}! Signed in as ${newUser.role === "doctor" ? "Doctor" : "Patient"}.`
+            newUser.role === "doctor"
+              ? `Welcome, ${newUser.fullName.split(" ")[0]}! Your Doctor Portal & Find a Doctor listing are live.`
+              : `Welcome, ${newUser.fullName.split(" ")[0]}! Signed in as Patient.`
           );
         }
         return { ok: true, user: newUser };
@@ -789,27 +808,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           authProvider: "firebase",
         };
         setUser(mapped);
-        if (mapped.role === "doctor" && mapped.emailVerified) {
-          cacheRegisteredDoctorLocally(mapped);
-          void upsertDoctorDirectoryCloud({
-            id: mapped.id,
-            uid: mapped.id,
-            doctorUid: mapped.id,
-            name: mapped.fullName,
-            fullName: mapped.fullName,
-            specialty: mapped.specialty || "Internal Medicine",
-            clinicName: mapped.clinicName,
-            licenseNumber: mapped.licenseNumber,
-            city: mapped.city,
-            state: mapped.state,
-            zip: mapped.zip,
-            email: mapped.email,
-            doctorEmail: mapped.email,
-            consultationMode: mapped.consultationMode || "Both",
-            emailVerified: true,
-            createdAt: mapped.createdAt,
-            updatedAt: new Date().toISOString(),
-          });
+        if (mapped.role === "doctor") {
+          const syncRes = await upsertFirestoreUserProfile(mapped);
+          if (!syncRes.ok) {
+            setAuthToast(`Signed in, but directory sync reported: ${syncRes.error}`);
+            return { ok: true, user: mapped };
+          }
         }
         setAuthToast(`Welcome back, ${mapped.fullName.split(" ")[0]}!`);
         return { ok: true, user: mapped };
@@ -979,26 +983,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const publishDoctorToDirectory = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
     if (!user || user.role !== "doctor") {
-      return { ok: false, error: "Only verified doctor accounts can publish to Find a Doctor." };
+      return { ok: false, error: "Only doctor accounts can publish to Find a Doctor." };
     }
-    if (user.authProvider === "firebase") {
-      const auth = getFirebaseAuth();
-      if (auth?.currentUser) {
-        try {
-          await auth.currentUser.reload();
-          await auth.currentUser.getIdToken(true);
-          if (!auth.currentUser.emailVerified) {
-            return {
-              ok: false,
-              error: "Verify your email address first, then click Publish to Find a Doctor Now.",
-            };
-          }
-        } catch (err) {
-          return { ok: false, error: friendlyFirebaseAuthError(err) };
-        }
-      }
-    }
-    const res = await upsertFirestoreUserProfile({ ...user, emailVerified: true });
+    const res = await upsertFirestoreUserProfile(user);
     if (res.ok) {
       setAuthToast("Published live in Find a Doctor!");
     }

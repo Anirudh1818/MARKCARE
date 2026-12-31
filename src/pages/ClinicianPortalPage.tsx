@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from "react";
-import { DoctorEmailVerificationGate } from "../components/DoctorEmailVerificationGate";
 import { canAccessClinicianPortal, useAuth } from "../lib/authStore";
 import {
   mergeAndSortCareMessages,
@@ -104,13 +103,13 @@ export const ClinicianPortalPage: React.FC<{ navigate: (route: WorkspaceRoute) =
       <section className="card">
         <div className="clinician-gate-card">
           <span className="badge badge-danger">Clinician Access Only</span>
-          <h2 style={{ margin: "6px 0 0" }}>Clinician Portal Restricted</h2>
+          <h2 style={{ margin: "6px 0 0" }}>Clinician Access Restricted</h2>
           <p className="muted" style={{ maxWidth: 540, margin: 0 }}>
-            The Clinician Portal is restricted to verified doctor accounts. Sign out of your patient account to sign in as a clinician.
+            Sign out of your patient account to sign in as a doctor.
           </p>
           <div className="btn-row mt-2" style={{ justifyContent: "center" }}>
             <button type="button" className="btn btn-primary" onClick={() => navigate("overview")}>
-              Back to My Workspace
+              Back to Overview
             </button>
           </div>
         </div>
@@ -157,24 +156,6 @@ export const ClinicianPortalPage: React.FC<{ navigate: (route: WorkspaceRoute) =
             </div>
           </div>
         </section>
-      </>
-    );
-  }
-
-  // Strict security gate 3: unverified Firebase Doctor must verify email first
-  if (isDoctor && user.authProvider === "firebase" && user.emailVerified === false) {
-    return (
-      <>
-        <section className="hero clinician-hero">
-          <div>
-            <p className="eyebrow">MARKCARE CLINICIAN PORTAL</p>
-            <h2>MarkCare Clinician Portal</h2>
-            <p>
-              Verify your clinician email address to unlock shared patient workspaces, real-time messaging, and public listing in <strong>Find a doctor</strong>.
-            </p>
-          </div>
-        </section>
-        <DoctorEmailVerificationGate />
       </>
     );
   }
